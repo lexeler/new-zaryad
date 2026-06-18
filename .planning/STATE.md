@@ -6,7 +6,7 @@ See: `.planning/PROJECT.md` (updated 2026-06-18)
 
 **Core value:** Трекер, который хочется открывать каждый день — быстрый, плавный, с характером, подстроенный под себя.
 **Current milestone:** v2 (поверх отгруженной v1)
-**Current focus:** Phase 3 — Фокус-таймер по-человечески
+**Current focus:** Phase 4 — Делайт: движение и маскот
 
 ## Mode
 
@@ -18,7 +18,7 @@ See: `.planning/PROJECT.md` (updated 2026-06-18)
 |---|-------|--------|
 | 1 | Фундамент: модель данных и миграция | Completed |
 | 2 | «Сегодня» и управление привычками | Completed |
-| 3 | Фокус-таймер по-человечески | Pending |
+| 3 | Фокус-таймер по-человечески | Completed |
 | 4 | Делайт: движение и маскот | Pending |
 | 5 | Богатый виджет | Pending |
 | 6 | Нескучная статистика | Pending |
@@ -46,10 +46,11 @@ JAVA_HOME=/home/lexeler/transcriber-app/.jdk/jdk-21.0.11+10 \
 - **2026-06-18** — v1 отгружена (собирается, lint 0, адверсариальное ревью 10 фиксов; на устройстве не запускалась).
 - **2026-06-18** — Инициализирован GSD-проект v2: git init + базовый коммит, карта кодабазы (7 доков), config YOLO, PROJECT.md, исследование v2 (5 доков), REQUIREMENTS (42), ROADMAP (8 фаз). Старт Фазы 1.
 - **2026-06-18** — Фазы 1+2 завершены. Room v2: HabitEntity + HabitEntryEntity (PK habitId+epochDay+slot, FK CASCADE), DayEntity урезан до {epochDay, note}, MIGRATION_1_2 (seed Зарядка=1/Зубы=2/Спорт=3, конвертация 5 булевых столбцов в habit_entry, пересоздание day), exportSchema=true → app/schemas/2.json закоммичен. Репозиторий/ViewModel: habit/entry flows + атомарный toggle + ensureHabitsSeeded. UI: TodayScreen полностью динамический, CounterRow, HabitsScreen (CRUD: имя/эмодзи/цвет/тип/слоты/цель/расписание/серия). Адаптированы Calendar+PDF (раскраска по streak-слотам), Stats (per-habit %), Widget (generic). assembleDebug зелёный (APK ~14.1 МБ). Серия математически идентична v1 (streakWeight только у Зарядки).
+- **2026-06-18** — Фаза 3 завершена (TIMER-01..07). Конечный автомат таймера IDLE→CONFIRM→RUNNING→PAUSED→IDLE: тап по предмету ведёт в CONFIRM (без старта FGS), явные Старт/Пауза/Продолжить/Стоп. DataStore: TIMER_PAUSED_ELAPSED_SEC + TIMER_STATE, полное время = pausedElapsedSec + (now − startMillis). StudyTimerService: ACTION_PAUSE/ACTION_RESUME, на паузе FGS не снимается (перестройка уведомления, без хронометра, кнопки Продолжить/Стоп), абсолютный startMillis в intent → redelivery после kill без потери времени; сверка состояния при старте процесса (reconcileTimer). StudyScreen переработан: выбор предмета только в IDLE (TIMER-05), крупный таймер в кольце (моноширинные цифры) + Пауза/Стоп / Продолжить/Стоп. Помодоро — настройки + цель/подсказка перерыва на экране таймера (без замены секундомера). assembleDebug зелёный (APK ~14.8 МБ).
 
 ## Next Action
 
-Phase 3 — Фокус-таймер по-человечески: ввести состояния таймера IDLE→CONFIRM→RUNNING→PAUSED→STOP, кнопки Старт/Пауза/Стоп, DataStore-ключи TIMER_PAUSED_ELAPSED_SEC/TIMER_STATE, ACTION_PAUSE/ACTION_RESUME в StudyTimerService, переработка StudyScreen. Привычки/учёба-домен не трогать сверх необходимого. Сверяться с `.planning/research/FEATURES.md` §5.
+Phase 4 — Делайт: движение и маскот (MOTION-01..06, MASCOT-01..04, THEME-01/02): кольца на spring с двухфазным рывком и glow, хаптик на 0.5/1.0, scale-pop кнопок привычек, stagger-входы и слайд табов, count-up чисел, маскот-молния с настроениями, празднование закрытия дня (Konfetti — новая зависимость, возможно `--refresh-dependencies`), выбор акцентной темы. Сверяться с `.planning/research/DESIGN.md`.
 
 ---
-*Last updated: 2026-06-18 after Phase 1+2 (модель привычек, миграция, динамический «Сегодня», CRUD)*
+*Last updated: 2026-06-18 after Phase 3 (фокус-таймер Старт/Пауза/Стоп, выживание через kill, Помодоро)*
