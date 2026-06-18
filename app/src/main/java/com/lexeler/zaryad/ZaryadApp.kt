@@ -21,5 +21,7 @@ class ZaryadApp : Application() {
         Graph.repository.onChanged = {
             scope.launch { DayWidget().updateAll(applicationContext) }
         }
+        // На старте процесса перерисовываем виджет — гарантируем актуальный день.
+        scope.launch { DayWidget().updateAll(applicationContext) }
     }
 }

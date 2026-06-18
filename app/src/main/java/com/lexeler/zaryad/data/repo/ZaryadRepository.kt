@@ -80,18 +80,24 @@ class ZaryadRepository(
     fun observeDailyCompletionInRange(from: Long, to: Long): Flow<List<DayCompletion>> =
         habitEntryDao.observeDailyCompletionInRange(from, to)
 
-    /** Текущая серия одним запросом — для виджета (без подписки на Flow). */
-    suspend fun currentStreakOnce(today: Long): Int {
+    /**
+     * Множество «закрытых» (по серии) дней одним запросом — для серии и маскота
+     * виджета (без подписки на Flow). День закрыт, если выполнены все streak-слоты.
+     */
+    suspend fun completeStreakDaysOnce(): Set<Long> {
         val expected = habitDao.getAllOnce()
             .filter { !it.archived && it.streakWeight }
             .sumOf { it.slotsPerDay }
-        if (expected == 0) return 0
-        val complete = habitEntryDao.getStreakCountsOnce()
+        if (expected == 0) return emptySet()
+        return habitEntryDao.getStreakCountsOnce()
             .filter { it.entryCount >= expected }
             .map { it.epochDay }
             .toSet()
-        return currentStreak(complete, today)
     }
+
+    /** Текущая серия одним запросом — для виджета (без подписки на Flow). */
+    suspend fun currentStreakOnce(today: Long): Int =
+        currentStreak(completeStreakDaysOnce(), today)
 
     // --- Привычки: запись ---
 
