@@ -103,6 +103,42 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
             }
         }
 
+        // Фокус (Помодоро)
+        SectionTitle("Фокус")
+        ZaryadCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Режим Помодоро", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                        Text(
+                            "Цель фокус-интервала на экране таймера",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.pomodoroEnabled,
+                        onCheckedChange = { on -> vm.updateSettings { it.copy(pomodoroEnabled = on) } },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = MaterialTheme.colorScheme.background),
+                    )
+                }
+                if (settings.pomodoroEnabled) {
+                    Stepper(
+                        label = "Фокус",
+                        value = "${settings.pomodoroFocusMin} мин",
+                        onMinus = { vm.updateSettings { it.copy(pomodoroFocusMin = (it.pomodoroFocusMin - 5).coerceAtLeast(5)) } },
+                        onPlus = { vm.updateSettings { it.copy(pomodoroFocusMin = (it.pomodoroFocusMin + 5).coerceAtMost(120)) } },
+                    )
+                    Stepper(
+                        label = "Перерыв",
+                        value = "${settings.pomodoroBreakMin} мин",
+                        onMinus = { vm.updateSettings { it.copy(pomodoroBreakMin = (it.pomodoroBreakMin - 1).coerceAtLeast(1)) } },
+                        onPlus = { vm.updateSettings { it.copy(pomodoroBreakMin = (it.pomodoroBreakMin + 1).coerceAtMost(30)) } },
+                    )
+                }
+            }
+        }
+
         // Предметы
         SectionTitle("Предметы")
         ZaryadCard(Modifier.fillMaxWidth()) {

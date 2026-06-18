@@ -15,6 +15,7 @@ import com.lexeler.zaryad.data.db.HabitType
 import com.lexeler.zaryad.data.db.SubjectEntity
 import com.lexeler.zaryad.data.db.SubjectTotal
 import com.lexeler.zaryad.data.prefs.Settings
+import com.lexeler.zaryad.data.prefs.SettingsRepository
 import com.lexeler.zaryad.domain.bestStreak
 import com.lexeler.zaryad.domain.currentStreak
 import com.lexeler.zaryad.reminder.ReminderScheduler
@@ -35,15 +36,21 @@ import java.time.YearMonth
 
 data class StreakInfo(val current: Int, val best: Int)
 
+/** Состояния фокус-таймера. CONFIRM — предмет выбран, но FGS ещё не запущен. */
+enum class TimerState { IDLE, CONFIRM, RUNNING, PAUSED }
+
 data class TimerUi(
-    val running: Boolean,
+    val state: TimerState,
     val subjectId: Long,
     val subjectName: String,
     val color: Int,
     val startMillis: Long,
+    val pausedElapsedSec: Long,
 )
 
 private const val ACCENT_INT = 0xFFB5FF3A.toInt()
+
+private val IDLE_TIMER = TimerUi(TimerState.IDLE, -1, "", ACCENT_INT, 0L, 0L)
 
 class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -141,15 +148,45 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Таймер ---
 
+    /** Выбранный, но ещё не запущенный предмет (состояние CONFIRM). Не персистится. */
+    private val selectedSubjectId = MutableStateFlow<Long?>(null)
+
+    private data class TimerPersisted(
+        val start: Long,
+        val subjectId: Long,
+        val state: String,
+        val pausedElapsedSec: Long,
+    )
+
+    private val timerPersisted: Flow<TimerPersisted> =
+        combine(
+            settingsRepo.timerStart,
+            settingsRepo.timerSubject,
+            settingsRepo.timerState,
+            settingsRepo.timerPausedElapsed,
+        ) { start, subjId, state, paused -> TimerPersisted(start, subjId, state, paused) }
+
     val timer: StateFlow<TimerUi> =
-        combine(settingsRepo.timerStart, settingsRepo.timerSubject, subjects) { start, subjId, subs ->
-            if (start > 0L) {
-                val s = subs.find { it.id == subjId }
-                TimerUi(true, subjId, s?.name ?: "Учёба", s?.color ?: ACCENT_INT, start)
-            } else {
-                TimerUi(false, -1, "", ACCENT_INT, 0L)
+        combine(timerPersisted, subjects, selectedSubjectId) { p, subs, selected ->
+            when (p.state) {
+                SettingsRepository.STATE_RUNNING -> {
+                    val s = subs.find { it.id == p.subjectId }
+                    TimerUi(TimerState.RUNNING, p.subjectId, s?.name ?: "Учёба", s?.color ?: ACCENT_INT, p.start, p.pausedElapsedSec)
+                }
+                SettingsRepository.STATE_PAUSED -> {
+                    val s = subs.find { it.id == p.subjectId }
+                    TimerUi(TimerState.PAUSED, p.subjectId, s?.name ?: "Учёба", s?.color ?: ACCENT_INT, p.start, p.pausedElapsedSec)
+                }
+                else -> {
+                    val s = selected?.let { sel -> subs.find { it.id == sel } }
+                    if (s != null) {
+                        TimerUi(TimerState.CONFIRM, s.id, s.name, s.color, 0L, 0L)
+                    } else {
+                        IDLE_TIMER
+                    }
+                }
             }
-        }.stateIn(viewModelScope, started, TimerUi(false, -1, "", ACCENT_INT, 0L))
+        }.stateIn(viewModelScope, started, IDLE_TIMER)
 
     /** Тикер раз в секунду для живого отображения elapsed. */
     val nowMillis: StateFlow<Long> =
@@ -220,17 +257,88 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Действия: таймер ---
 
-    fun startTimer(subject: SubjectEntity) {
+    /** Тап по предмету: переход в CONFIRM (таймер ещё НЕ запущен). */
+    fun selectSubject(subject: SubjectEntity) {
+        selectedSubjectId.value = subject.id
+    }
+
+    /** Отмена выбора: CONFIRM → IDLE. */
+    fun cancelSelection() {
+        selectedSubjectId.value = null
+    }
+
+    /** «Старт» из CONFIRM: запускаем FGS и сбрасываем выбор. */
+    fun startTimer() {
+        val sid = selectedSubjectId.value ?: return
+        val subject = subjects.value.find { it.id == sid } ?: return
         StudyTimerService.start(
             getApplication(),
             subject.id,
             subject.name,
             System.currentTimeMillis(),
         )
+        selectedSubjectId.value = null
+    }
+
+    /** «Пауза»: фиксируем полное накопленное время и переводим сервис в паузу. */
+    fun pauseTimer() {
+        val t = timer.value
+        if (t.state != TimerState.RUNNING) return
+        val now = System.currentTimeMillis()
+        val total = t.pausedElapsedSec + ((now - t.startMillis) / 1000).coerceAtLeast(0)
+        StudyTimerService.pause(getApplication(), t.subjectId, t.subjectName, total)
+    }
+
+    /** «Продолжить»: новый отрезок стартует с текущего момента. */
+    fun resumeTimer() {
+        val t = timer.value
+        if (t.state != TimerState.PAUSED) return
+        StudyTimerService.resume(
+            getApplication(),
+            t.subjectId,
+            t.subjectName,
+            System.currentTimeMillis(),
+            t.pausedElapsedSec,
+        )
     }
 
     fun stopTimer() {
+        selectedSubjectId.value = null
         StudyTimerService.stop(getApplication())
+    }
+
+    /**
+     * Сверка таймера при старте процесса: если в DataStore остался активный
+     * сеанс (RUNNING/PAUSED) — переподнимаем уведомление/FGS под сохранённое
+     * состояние. Время не теряется: для RUNNING передаём абсолютный startMillis.
+     */
+    private fun reconcileTimer() {
+        viewModelScope.launch {
+            try {
+                val state = settingsRepo.readTimerState()
+                val subjectId = settingsRepo.readTimerSubject()
+                val paused = settingsRepo.readTimerPausedElapsed()
+                val name = repo.subjectOnce(subjectId)?.name ?: "Учёба"
+                when (state) {
+                    SettingsRepository.STATE_RUNNING -> {
+                        val start = settingsRepo.readTimerStart()
+                        if (start > 0 && subjectId >= 0) {
+                            StudyTimerService.resume(getApplication(), subjectId, name, start, paused)
+                        }
+                    }
+                    SettingsRepository.STATE_PAUSED -> {
+                        if (subjectId >= 0) {
+                            StudyTimerService.pause(getApplication(), subjectId, name, paused)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    init {
+        reconcileTimer()
     }
 
     // --- Действия: предметы и настройки ---

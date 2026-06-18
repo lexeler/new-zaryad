@@ -34,6 +34,7 @@ import com.lexeler.zaryad.R
 import com.lexeler.zaryad.data.db.HabitEntity
 import com.lexeler.zaryad.data.db.HabitType
 import com.lexeler.zaryad.domain.slotLabel
+import com.lexeler.zaryad.ui.TimerState
 import com.lexeler.zaryad.ui.ZaryadViewModel
 import com.lexeler.zaryad.ui.components.ActivityRings
 import com.lexeler.zaryad.ui.components.CounterRow
@@ -173,7 +174,7 @@ fun TodayScreen(
         }
 
         // Активный таймер
-        if (timer.running) {
+        if (timer.state == TimerState.RUNNING || timer.state == TimerState.PAUSED) {
             Surface(
                 onClick = onOpenStudy,
                 shape = RoundedCornerShape(20.dp),
@@ -187,7 +188,8 @@ fun TodayScreen(
                 ) {
                     Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(Color(timer.color)))
                     Text(
-                        "Идёт занятие: ${timer.subjectName}",
+                        if (timer.state == TimerState.PAUSED) "На паузе: ${timer.subjectName}"
+                        else "Идёт занятие: ${timer.subjectName}",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
