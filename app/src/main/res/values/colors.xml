@@ -1,0 +1,24 @@
+<resources>
+    <!-- Базовый фон (для системного окна и виджета) -->
+    <color name="bg">#0B0E13</color>
+    <color name="surface">#151A21</color>
+
+    <!-- Неоновый акцент «заряда» -->
+    <color name="accent">#B5FF3A</color>
+    <color name="accent_dim">#2A3318</color>
+
+    <!-- Кольца -->
+    <color name="ring_exercise">#B5FF3A</color>
+    <color name="ring_study">#36D6E7</color>
+    <color name="ring_teeth">#FF4D8D</color>
+    <color name="sport">#FFB23E</color>
+
+    <!-- Состояние «ничего не сделано» -->
+    <color name="sad">#FF5A5F</color>
+
+    <color name="text_primary">#F2F5F7</color>
+    <color name="text_secondary">#9AA4B2</color>
+
+    <color name="ic_bg_top">#10212A</color>
+    <color name="ic_bg_bottom">#0A0D12</color>
+</resources>

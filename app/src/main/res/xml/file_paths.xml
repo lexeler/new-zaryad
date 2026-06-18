@@ -1,0 +1,4 @@
+<paths>
+    <cache-path name="shared_pdf" path="pdf/"/>
+    <external-files-path name="ext_pdf" path="pdf/"/>
+</paths>

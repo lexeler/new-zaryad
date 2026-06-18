@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Заряд</string>
+    <string name="widget_description">Заряд на сегодня</string>
+
+    <!-- Каналы уведомлений -->
+    <string name="channel_timer_name">Таймер учёбы</string>
+    <string name="channel_timer_desc">Идущий таймер занятий</string>
+    <string name="channel_reminder_name">Напоминания</string>
+    <string name="channel_reminder_desc">Напоминания об упражнении утром и вечером</string>
+</resources>
