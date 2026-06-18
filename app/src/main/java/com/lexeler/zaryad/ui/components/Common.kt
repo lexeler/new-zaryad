@@ -3,8 +3,10 @@ package com.lexeler.zaryad.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +92,74 @@ fun HabitButton(
                 style = MaterialTheme.typography.labelLarge,
                 color = fg,
             )
+        }
+    }
+}
+
+/** Счётчик с целью: «− N/цель +». При count ≥ target подсвечивается акцентом. */
+@Composable
+fun CounterRow(
+    label: String,
+    count: Int,
+    target: Int,
+    accent: Color,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reached = target > 0 && count >= target
+    val bg = if (reached) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
+    val border = if (reached) accent else MaterialTheme.colorScheme.outline
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = bg,
+        border = BorderStroke(1.5.dp, border),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (reached) accent else MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                CounterButton("−", accent, onDecrement)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "$count",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (reached) accent else MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "из $target",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                CounterButton("+", accent, onIncrement)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CounterButton(symbol: String, accent: Color, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = accent.copy(alpha = 0.18f),
+        modifier = Modifier.size(40.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(symbol, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = accent)
         }
     }
 }

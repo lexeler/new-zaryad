@@ -37,17 +37,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lexeler.zaryad.data.db.DayEntity
-import com.lexeler.zaryad.domain.exerciseCount
+import com.lexeler.zaryad.data.db.HabitType
+import com.lexeler.zaryad.domain.slotLabel
 import com.lexeler.zaryad.pdf.CalendarPdf
 import com.lexeler.zaryad.pdf.PdfDay
 import com.lexeler.zaryad.ui.ZaryadViewModel
+import com.lexeler.zaryad.ui.components.CounterRow
 import com.lexeler.zaryad.ui.components.HabitButton
 import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.theme.RingExercise
 import com.lexeler.zaryad.ui.theme.RingStudy
-import com.lexeler.zaryad.ui.theme.RingTeeth
-import com.lexeler.zaryad.ui.theme.SportColor
 import com.lexeler.zaryad.util.RU
 import com.lexeler.zaryad.util.formatDuration
 import com.lexeler.zaryad.util.monthTitle
@@ -67,15 +66,18 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
         restore = { YearMonth.of(it / 12, it % 12 + 1) },
     )
     var month by rememberSaveable(stateSaver = monthSaver) { mutableStateOf(YearMonth.now()) }
-    val days by remember(month) { vm.daysInMonth(month) }.collectAsStateWithLifecycle(emptyList())
     val studyTotals by remember(month) { vm.studyInMonth(month) }.collectAsStateWithLifecycle(emptyList())
+    val streakCounts by vm.streakCountsByDay.collectAsStateWithLifecycle()
+    val expected by vm.expectedStreakSlots.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedDay by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    val dayMap = days.associateBy { it.epochDay }
     val studyMap = studyTotals.associate { it.epochDay to (it.totalSec / 60).toInt() }
     val today = todayEpochDay()
+
+    fun fractionFor(ed: Long): Float =
+        if (expected > 0) ((streakCounts[ed] ?: 0).toFloat() / expected).coerceIn(0f, 1f) else 0f
 
     Column(
         modifier = modifier
@@ -110,8 +112,7 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
                             val ed = month.atDay(dayNum).toEpochDay()
                             DayCell(
                                 dayNum = dayNum,
-                                exercises = dayMap[ed]?.exerciseCount ?: 0,
-                                sport = dayMap[ed]?.sport == true,
+                                fraction = fractionFor(ed),
                                 studyMin = studyMap[ed] ?: 0,
                                 isToday = ed == today,
                                 modifier = Modifier.weight(1f),
@@ -126,18 +127,17 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
 
         // Легенда
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            LegendSwatch(RingExercise.copy(alpha = 0.85f), "2/2")
-            LegendSwatch(RingExercise.copy(alpha = 0.28f), "1/2")
-            Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(SportColor))
-            Text("спорт", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LegendSwatch(RingExercise.copy(alpha = 0.85f), "готово")
+            LegendSwatch(RingExercise.copy(alpha = 0.28f), "частично")
+            Box(Modifier.size(width = 16.dp, height = 4.dp).clip(RoundedCornerShape(50)).background(RingStudy))
+            Text("учёба", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         Surface(
             onClick = {
                 val pdfDays = (1..len).associateWith { d ->
                     val ed = month.atDay(d).toEpochDay()
-                    val de = dayMap[ed]
-                    PdfDay(de?.exerciseCount ?: 0, de?.sport == true, studyMap[ed] ?: 0)
+                    PdfDay(streakCounts[ed] ?: 0, expected, studyMap[ed] ?: 0)
                 }
                 val ym = month
                 scope.launch {
@@ -167,7 +167,6 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
         DayDetailSheet(
             vm = vm,
             epochDay = ed,
-            day = dayMap[ed],
             studyMin = studyMap[ed] ?: 0,
             onDismiss = { selectedDay = null },
         )
@@ -177,19 +176,18 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun DayCell(
     dayNum: Int,
-    exercises: Int,
-    sport: Boolean,
+    fraction: Float,
     studyMin: Int,
     isToday: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val bg = when (exercises) {
-        2 -> RingExercise.copy(alpha = 0.85f)
-        1 -> RingExercise.copy(alpha = 0.28f)
+    val bg = when {
+        fraction >= 1f -> RingExercise.copy(alpha = 0.85f)
+        fraction > 0f -> RingExercise.copy(alpha = 0.28f)
         else -> MaterialTheme.colorScheme.surface
     }
-    val numColor = if (exercises == 2) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onBackground
+    val numColor = if (fraction >= 1f) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onBackground
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
@@ -199,9 +197,6 @@ private fun DayCell(
     ) {
         Box(Modifier.padding(4.dp)) {
             Text("$dayNum", style = MaterialTheme.typography.labelMedium, color = numColor, modifier = Modifier.align(Alignment.TopStart))
-            if (sport) {
-                Box(Modifier.align(Alignment.TopEnd).size(7.dp).clip(RoundedCornerShape(50)).background(SportColor))
-            }
             if (studyMin > 0) {
                 Box(Modifier.align(Alignment.BottomCenter).size(width = 16.dp, height = 4.dp).clip(RoundedCornerShape(50)).background(RingStudy))
             }
@@ -230,13 +225,17 @@ private fun ArrowButton(symbol: String, onClick: () -> Unit) {
 private fun DayDetailSheet(
     vm: ZaryadViewModel,
     epochDay: Long,
-    day: DayEntity?,
     studyMin: Int,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState()
     val date = LocalDate.ofEpochDay(epochDay)
-    val d = day ?: DayEntity(epochDay)
+    val habits by vm.habits.collectAsStateWithLifecycle()
+    val entries by remember(epochDay) { vm.entriesForDay(epochDay) }.collectAsStateWithLifecycle(emptyList())
+
+    val doneSlots = entries.groupBy { it.habitId }.mapValues { (_, v) -> v.map { it.slot }.toSet() }
+    val counters = entries.filter { it.slot == 0 }.associate { it.habitId to it.count }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -251,18 +250,43 @@ private fun DayDetailSheet(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            SectionTitle("Зарядка")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HabitButton("Утром", d.exMorning, RingExercise, { vm.toggleField(epochDay) { it.copy(exMorning = !it.exMorning) } }, Modifier.weight(1f))
-                HabitButton("Вечером", d.exEvening, RingExercise, { vm.toggleField(epochDay) { it.copy(exEvening = !it.exEvening) } }, Modifier.weight(1f))
+            habits.forEach { h ->
+                val color = Color(h.colorArgb)
+                SectionTitle("${h.emoji} ${h.name}")
+                when (h.type) {
+                    HabitType.COUNTER.name -> {
+                        val count = counters[h.id] ?: 0
+                        CounterRow(
+                            label = "Счётчик",
+                            count = count,
+                            target = h.target,
+                            accent = color,
+                            onDecrement = { vm.decrementCounter(h.id, epochDay, count) },
+                            onIncrement = { vm.incrementCounter(h.id, epochDay, count) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    else -> {
+                        val done = doneSlots[h.id] ?: emptySet()
+                        val total = h.slotsPerDay.coerceAtLeast(1)
+                        if (total == 1) {
+                            HabitButton("Готово", done.contains(0), color, { vm.toggleHabitSlot(h.id, epochDay, 0) }, Modifier.fillMaxWidth())
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                repeat(total) { slot ->
+                                    HabitButton(
+                                        label = slotLabel(slot, total),
+                                        checked = done.contains(slot),
+                                        accent = color,
+                                        onClick = { vm.toggleHabitSlot(h.id, epochDay, slot) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            SectionTitle("Зубы")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HabitButton("Утром", d.teethMorning, RingTeeth, { vm.toggleField(epochDay) { it.copy(teethMorning = !it.teethMorning) } }, Modifier.weight(1f))
-                HabitButton("Вечером", d.teethEvening, RingTeeth, { vm.toggleField(epochDay) { it.copy(teethEvening = !it.teethEvening) } }, Modifier.weight(1f))
-            }
-            SectionTitle("Спорт")
-            HabitButton("Был на спорте", d.sport, SportColor, { vm.toggleField(epochDay) { it.copy(sport = !it.sport) } }, Modifier.fillMaxWidth())
             if (studyMin > 0) {
                 Text("Учёба: ${formatDuration(studyMin * 60L)}", style = MaterialTheme.typography.titleMedium, color = RingStudy)
             }

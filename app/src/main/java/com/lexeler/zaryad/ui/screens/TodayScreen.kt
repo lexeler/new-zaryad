@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,18 +31,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lexeler.zaryad.R
-import com.lexeler.zaryad.domain.exerciseCount
-import com.lexeler.zaryad.domain.teethCount
+import com.lexeler.zaryad.data.db.HabitEntity
+import com.lexeler.zaryad.data.db.HabitType
+import com.lexeler.zaryad.domain.slotLabel
 import com.lexeler.zaryad.ui.ZaryadViewModel
 import com.lexeler.zaryad.ui.components.ActivityRings
+import com.lexeler.zaryad.ui.components.CounterRow
 import com.lexeler.zaryad.ui.components.HabitButton
 import com.lexeler.zaryad.ui.components.RingSpec
 import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.components.ZaryadCard
-import com.lexeler.zaryad.ui.theme.RingExercise
 import com.lexeler.zaryad.ui.theme.RingStudy
-import com.lexeler.zaryad.ui.theme.RingTeeth
-import com.lexeler.zaryad.ui.theme.SportColor
 import com.lexeler.zaryad.util.RU
 import com.lexeler.zaryad.util.formatDuration
 import java.time.LocalDate
@@ -53,18 +53,39 @@ fun TodayScreen(
     vm: ZaryadViewModel,
     onOpenSettings: () -> Unit,
     onOpenStudy: () -> Unit,
+    onOpenHabits: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val day by vm.todayDay.collectAsStateWithLifecycle()
+    val habits by vm.habits.collectAsStateWithLifecycle()
+    val entries by vm.todayEntries.collectAsStateWithLifecycle()
     val studySec by vm.todayStudySeconds.collectAsStateWithLifecycle()
     val streak by vm.streak.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val timer by vm.timer.collectAsStateWithLifecycle()
 
-    val exCount = day.exerciseCount
-    val teethCount = day.teethCount
+    val epochDay = day.epochDay
     val goalSec = (settings.dailyStudyGoalMin * 60).coerceAtLeast(1)
-    val date = LocalDate.ofEpochDay(day.epochDay)
+    val date = LocalDate.ofEpochDay(epochDay)
+
+    // Индекс выполненных слотов и значений счётчиков по каждой привычке.
+    val doneSlots: Map<Long, Set<Int>> = remember(entries) {
+        entries.groupBy { it.habitId }.mapValues { (_, v) -> v.map { it.slot }.toSet() }
+    }
+    val counters: Map<Long, Int> = remember(entries) {
+        entries.filter { it.slot == 0 }.associate { it.habitId to it.count }
+    }
+
+    // Кольца: до двух BOOLEAN-привычек + кольцо учёбы.
+    val ringHabits = habits.filter { it.type == HabitType.BOOLEAN.name }.take(2)
+    val rings = ringHabits.map { h ->
+        val done = (doneSlots[h.id]?.size ?: 0).toFloat()
+        RingSpec(done / h.slotsPerDay.coerceAtLeast(1), Color(h.colorArgb))
+    } + RingSpec(studySec.toFloat() / goalSec, RingStudy)
+
+    val centerHabit = ringHabits.firstOrNull()
+    val centerDone = centerHabit?.let { doneSlots[it.id]?.size ?: 0 } ?: 0
+    val centerTotal = centerHabit?.slotsPerDay ?: 0
 
     Column(
         modifier = modifier
@@ -109,32 +130,44 @@ fun TodayScreen(
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(196.dp)) {
                     ActivityRings(
-                        rings = listOf(
-                            RingSpec(exCount / 2f, RingExercise),
-                            RingSpec(studySec.toFloat() / goalSec, RingStudy),
-                            RingSpec(teethCount / 2f, RingTeeth),
-                        ),
+                        rings = rings,
                         modifier = Modifier.fillMaxSize(),
                         strokeWidth = 16.dp,
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "$exCount/2",
-                            fontSize = 40.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            "зарядка",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (centerHabit != null) {
+                            Text(
+                                "$centerDone/$centerTotal",
+                                fontSize = 40.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                centerHabit.name.lowercase(RU),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                formatDuration(studySec),
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                "учёба",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    LegendDot(RingExercise, "Зарядка", "$exCount/2")
+                    ringHabits.forEach { h ->
+                        val d = doneSlots[h.id]?.size ?: 0
+                        LegendDot(Color(h.colorArgb), h.name, "$d/${h.slotsPerDay}")
+                    }
                     LegendDot(RingStudy, "Учёба", formatDuration(studySec))
-                    LegendDot(RingTeeth, "Зубы", "$teethCount/2")
                 }
             }
         }
@@ -162,28 +195,85 @@ fun TodayScreen(
             }
         }
 
-        // Зарядка
-        SectionTitle("Зарядка")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HabitButton("Утром", day.exMorning, RingExercise, vm::toggleExerciseMorning, Modifier.weight(1f))
-            HabitButton("Вечером", day.exEvening, RingExercise, vm::toggleExerciseEvening, Modifier.weight(1f))
+        // Привычки
+        habits.forEach { habit ->
+            HabitRow(
+                habit = habit,
+                doneSlots = doneSlots[habit.id] ?: emptySet(),
+                counterValue = counters[habit.id] ?: 0,
+                onToggleSlot = { slot -> vm.toggleHabitSlot(habit.id, epochDay, slot) },
+                onIncrement = { vm.incrementCounter(habit.id, epochDay, counters[habit.id] ?: 0) },
+                onDecrement = { vm.decrementCounter(habit.id, epochDay, counters[habit.id] ?: 0) },
+            )
         }
 
-        // Зубы
-        SectionTitle("Зубы")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HabitButton("Утром", day.teethMorning, RingTeeth, vm::toggleTeethMorning, Modifier.weight(1f))
-            HabitButton("Вечером", day.teethEvening, RingTeeth, vm::toggleTeethEvening, Modifier.weight(1f))
+        if (habits.isEmpty()) {
+            Text(
+                "Пока нет привычек. Добавьте первую — и она появится здесь.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
-        // Спорт
-        SectionTitle("Спорт")
-        HabitButton("Был на спорте", day.sport, SportColor, vm::toggleSport, Modifier.fillMaxWidth())
-        Text(
-            "Цель: ${settings.sportWeeklyGoal} раза в неделю",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // Управление привычками
+        Surface(
+            onClick = onOpenHabits,
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                "+ Привычка",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HabitRow(
+    habit: HabitEntity,
+    doneSlots: Set<Int>,
+    counterValue: Int,
+    onToggleSlot: (Int) -> Unit,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+) {
+    val color = Color(habit.colorArgb)
+    SectionTitle("${habit.emoji} ${habit.name}")
+    when (habit.type) {
+        HabitType.COUNTER.name -> {
+            CounterRow(
+                label = "Сегодня",
+                count = counterValue,
+                target = habit.target,
+                accent = color,
+                onDecrement = onDecrement,
+                onIncrement = onIncrement,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        else -> {
+            val total = habit.slotsPerDay.coerceAtLeast(1)
+            if (total == 1) {
+                HabitButton("Готово", doneSlots.contains(0), color, { onToggleSlot(0) }, Modifier.fillMaxWidth())
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(total) { slot ->
+                        HabitButton(
+                            label = slotLabel(slot, total),
+                            checked = doneSlots.contains(slot),
+                            accent = color,
+                            onClick = { onToggleSlot(slot) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

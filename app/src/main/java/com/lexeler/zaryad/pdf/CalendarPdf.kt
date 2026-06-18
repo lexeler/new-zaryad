@@ -18,7 +18,11 @@ import java.io.File
 import java.time.YearMonth
 import java.time.format.TextStyle
 
-data class PdfDay(val exercises: Int, val sport: Boolean, val studyMinutes: Int)
+/**
+ * Данные дня для PDF: doneSlots/expectedSlots — выполненные streak-слоты против ожидаемых,
+ * studyMinutes — минуты учёбы за день.
+ */
+data class PdfDay(val doneSlots: Int, val expectedSlots: Int, val studyMinutes: Int)
 
 object CalendarPdf {
 
@@ -87,7 +91,6 @@ object CalendarPdf {
         val minutes = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(0x55, 0x5B, 0x66); textSize = 9.5f; textAlign = Paint.Align.RIGHT
         }
-        val sportDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xF5, 0x9E, 0x0B) }
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
 
         for (day in 1..daysInMonth) {
@@ -99,11 +102,10 @@ object CalendarPdf {
             val rect = RectF(left + 1.5f, top + 1.5f, left + cellW - 1.5f, top + cellH - 1.5f)
 
             val info = days[day]
-            fill.color = cellColor(info?.exercises ?: 0)
+            fill.color = cellColor(fractionOf(info))
             c.drawRoundRect(rect, 6f, 6f, fill)
             c.drawRoundRect(rect, 6f, 6f, stroke)
             c.drawText(day.toString(), rect.left + 7f, rect.top + 16f, dayNum)
-            if (info?.sport == true) c.drawCircle(rect.right - 9f, rect.top + 9f, 4f, sportDot)
             val mins = info?.studyMinutes ?: 0
             if (mins > 0) c.drawText("${mins}м", rect.right - 7f, rect.bottom - 8f, minutes)
         }
@@ -114,9 +116,15 @@ object CalendarPdf {
         return doc
     }
 
-    private fun cellColor(exercises: Int): Int = when (exercises) {
-        2 -> Color.rgb(0x7C, 0xB3, 0x42)
-        1 -> Color.rgb(0xC5, 0xE1, 0xA5)
+    /** Доля выполненных streak-слотов дня [0f..1f]. */
+    private fun fractionOf(info: PdfDay?): Float {
+        if (info == null || info.expectedSlots <= 0) return 0f
+        return (info.doneSlots.toFloat() / info.expectedSlots).coerceIn(0f, 1f)
+    }
+
+    private fun cellColor(fraction: Float): Int = when {
+        fraction >= 1f -> Color.rgb(0x7C, 0xB3, 0x42)
+        fraction > 0f -> Color.rgb(0xC5, 0xE1, 0xA5)
         else -> Color.rgb(0xF2, 0xF3, 0xF5)
     }
 
@@ -124,22 +132,18 @@ object CalendarPdf {
         val sw = Paint(Paint.ANTI_ALIAS_FLAG)
         val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x55, 0x5B, 0x66); textSize = 10f }
         var cx = x
-        listOf("0/2" to 0, "1/2" to 1, "2/2" to 2).forEach { (label, n) ->
-            sw.color = cellColor(n)
+        listOf("нет" to 0f, "часть" to 0.5f, "готово" to 1f).forEach { (label, frac) ->
+            sw.color = cellColor(frac)
             c.drawRoundRect(RectF(cx, y, cx + 18f, y + 13f), 3f, 3f, sw)
             c.drawText(label, cx + 23f, y + 11f, txt)
-            cx += 62f
+            cx += 78f
         }
-        sw.color = Color.rgb(0xF5, 0x9E, 0x0B)
-        c.drawCircle(cx + 6f, y + 6f, 4f, sw)
-        c.drawText("спорт", cx + 16f, y + 11f, txt)
 
-        val exDays = days.values.count { it.exercises == 2 }
-        val sportDays = days.values.count { it.sport }
+        val fullDays = days.values.count { it.expectedSlots > 0 && it.doneSlots >= it.expectedSlots }
         val studyMin = days.values.sumOf { it.studyMinutes }
         val summary = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x2A, 0x2F, 0x37); textSize = 11f }
         c.drawText(
-            "Зарядка оба раза: $exDays дн.  ·  Спорт: $sportDays  ·  Учёба: ${studyMin / 60} ч ${studyMin % 60} мин",
+            "Дней закрыто: $fullDays  ·  Учёба: ${studyMin / 60} ч ${studyMin % 60} мин",
             x, y + 36f, summary,
         )
     }

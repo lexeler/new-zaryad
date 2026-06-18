@@ -1,22 +1,49 @@
 package com.lexeler.zaryad.domain
 
-import com.lexeler.zaryad.data.db.DayEntity
+import com.lexeler.zaryad.data.db.HabitType
 
-// --- Хелперы по дню ---
+// --- Привычки ---
 
-val DayEntity.exerciseCount: Int
-    get() = (if (exMorning) 1 else 0) + (if (exEvening) 1 else 0)
+/**
+ * Метка слота для многослотовых BOOLEAN-привычек.
+ * 1 слот → пустая строка; 2 → «Утром»/«Вечером»; 3+ → «Утром»/«Днём»/«Вечером»/«Ночью».
+ */
+fun slotLabel(slot: Int, total: Int): String = when {
+    total <= 1 -> ""
+    total == 2 -> if (slot == 0) "Утром" else "Вечером"
+    else -> listOf("Утром", "Днём", "Вечером", "Ночью").getOrElse(slot) { "Слот ${slot + 1}" }
+}
 
-val DayEntity.teethCount: Int
-    get() = (if (teethMorning) 1 else 0) + (if (teethEvening) 1 else 0)
+/** Стартовая привычка для онбординга и сидирования чистой установки. */
+data class DefaultHabit(
+    val name: String,
+    val emoji: String,
+    val colorArgb: Int,
+    val type: HabitType,
+    val slotsPerDay: Int,
+    val streakWeight: Boolean,
+)
 
-/** День засчитывается в серию, когда сделаны обе зарядки (утром и вечером). */
-val DayEntity.isStreakComplete: Boolean
-    get() = exMorning && exEvening
+/**
+ * Три привычки по умолчанию. ID и поля совпадают с MIGRATION_1_2,
+ * чтобы свежая установка и мигрированная база были идентичны.
+ */
+val DEFAULT_HABITS: List<DefaultHabit> = listOf(
+    DefaultHabit("Зарядка", "⚡", 0xFFB5FF3A.toInt(), HabitType.BOOLEAN, 2, streakWeight = true),
+    DefaultHabit("Зубы", "🦷", 0xFF38BDF8.toInt(), HabitType.BOOLEAN, 2, streakWeight = false),
+    DefaultHabit("Спорт", "🏃", 0xFFFBBF24.toInt(), HabitType.BOOLEAN, 1, streakWeight = false),
+)
 
-/** Есть ли вообще хоть какая-то активность за день (для виджета). */
-fun DayEntity.anyDone(studySeconds: Long): Boolean =
-    exerciseCount > 0 || sport || teethCount > 0 || studySeconds > 0
+/** Палитра для новых пользовательских привычек. */
+val HABIT_PALETTE: List<Int> = listOf(
+    0xFFB5FF3A, 0xFF38BDF8, 0xFFFBBF24, 0xFFFF4D8D, 0xFFA78BFA, 0xFF34D399,
+    0xFFFB7185, 0xFF60A5FA, 0xFF22D3EE, 0xFFF59E0B,
+).map { it.toInt() }
+
+/** Эмодзи на выбор при создании привычки. */
+val HABIT_EMOJI: List<String> = listOf(
+    "⚡", "🦷", "🏃", "💧", "📖", "🧘", "💊", "🏋️", "🥗", "🛌", "🚭", "🎯",
+)
 
 // --- Предметы ---
 

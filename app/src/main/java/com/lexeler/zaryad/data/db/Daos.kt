@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -22,11 +23,131 @@ interface DayDao {
     @Query("SELECT * FROM day ORDER BY epochDay")
     fun observeAll(): Flow<List<DayEntity>>
 
-    @Query("SELECT epochDay FROM day WHERE exMorning = 1 AND exEvening = 1")
-    suspend fun completeDaysOnce(): List<Long>
-
     @Upsert
     suspend fun upsert(day: DayEntity)
+}
+
+@Dao
+interface HabitDao {
+    @Query("SELECT * FROM habit WHERE archived = 0 ORDER BY sortOrder, id")
+    fun observeActive(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habit ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habit WHERE archived = 0 ORDER BY sortOrder, id")
+    suspend fun getActiveOnce(): List<HabitEntity>
+
+    @Query("SELECT * FROM habit ORDER BY sortOrder, id")
+    suspend fun getAllOnce(): List<HabitEntity>
+
+    @Query("SELECT * FROM habit WHERE id = :id")
+    suspend fun getOnce(id: Long): HabitEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(habit: HabitEntity): Long
+
+    @Update
+    suspend fun update(habit: HabitEntity)
+
+    @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM habit")
+    suspend fun maxOrder(): Int
+
+    @Query("SELECT COUNT(*) FROM habit WHERE archived = 0")
+    suspend fun countActive(): Int
+}
+
+@Dao
+interface HabitEntryDao {
+
+    // --- Чтение ---
+
+    @Query("SELECT * FROM habit_entry WHERE epochDay = :epochDay")
+    fun observeForDay(epochDay: Long): Flow<List<HabitEntryEntity>>
+
+    @Query("SELECT * FROM habit_entry WHERE epochDay = :epochDay")
+    suspend fun getEntriesOnce(epochDay: Long): List<HabitEntryEntity>
+
+    @Query("SELECT * FROM habit_entry WHERE epochDay BETWEEN :from AND :to ORDER BY epochDay")
+    fun observeRange(from: Long, to: Long): Flow<List<HabitEntryEntity>>
+
+    @Query(
+        "SELECT * FROM habit_entry WHERE habitId = :habitId AND epochDay = :epochDay AND slot = :slot LIMIT 1"
+    )
+    suspend fun getEntry(habitId: Long, epochDay: Long, slot: Int): HabitEntryEntity?
+
+    /**
+     * Для вычисления серии: число выполненных streak-слотов по дням.
+     * Учитываются только неархивированные привычки с streakWeight = 1.
+     */
+    @Query(
+        """
+        SELECT he.epochDay AS epochDay, COUNT(*) AS entryCount
+        FROM habit_entry he
+        INNER JOIN habit h ON he.habitId = h.id
+        WHERE h.archived = 0 AND h.streakWeight = 1
+        GROUP BY he.epochDay
+        """
+    )
+    fun observeStreakCountsPerDay(): Flow<List<DayStreakCount>>
+
+    @Query(
+        """
+        SELECT he.epochDay AS epochDay, COUNT(*) AS entryCount
+        FROM habit_entry he
+        INNER JOIN habit h ON he.habitId = h.id
+        WHERE h.archived = 0 AND h.streakWeight = 1
+        GROUP BY he.epochDay
+        """
+    )
+    suspend fun getStreakCountsOnce(): List<DayStreakCount>
+
+    /** Число выполненных слотов по привычке за диапазон дней. */
+    @Query(
+        """
+        SELECT he.habitId AS habitId, COUNT(*) AS completedSlots
+        FROM habit_entry he
+        WHERE he.epochDay BETWEEN :from AND :to
+        GROUP BY he.habitId
+        """
+    )
+    fun observeHabitTotalsInRange(from: Long, to: Long): Flow<List<HabitRangeTotal>>
+
+    /** Год-хитмап (v3): число выполненных слотов по дням за диапазон. */
+    @Query(
+        """
+        SELECT epochDay AS epochDay, COUNT(*) AS completedSlots
+        FROM habit_entry
+        WHERE epochDay BETWEEN :from AND :to
+        GROUP BY epochDay ORDER BY epochDay
+        """
+    )
+    fun observeDailyCompletionInRange(from: Long, to: Long): Flow<List<DayCompletion>>
+
+    // --- Запись ---
+
+    @Upsert
+    suspend fun upsert(entry: HabitEntryEntity)
+
+    @Query(
+        "DELETE FROM habit_entry WHERE habitId = :habitId AND epochDay = :epochDay AND slot = :slot"
+    )
+    suspend fun delete(habitId: Long, epochDay: Long, slot: Int)
+
+    /**
+     * Атомарный toggle: проверяет существование и вставляет или удаляет.
+     * @Transaction гарантирует атомарность — устраняет гонку из v1.
+     */
+    @Transaction
+    suspend fun toggle(habitId: Long, epochDay: Long, slot: Int): Boolean {
+        return if (getEntry(habitId, epochDay, slot) != null) {
+            delete(habitId, epochDay, slot)
+            false
+        } else {
+            upsert(HabitEntryEntity(habitId, epochDay, slot))
+            true
+        }
+    }
 }
 
 @Dao

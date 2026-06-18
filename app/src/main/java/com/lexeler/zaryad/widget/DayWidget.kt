@@ -33,9 +33,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.lexeler.zaryad.Graph
 import com.lexeler.zaryad.MainActivity
-import com.lexeler.zaryad.domain.currentStreak
-import com.lexeler.zaryad.domain.exerciseCount
-import com.lexeler.zaryad.domain.teethCount
+import com.lexeler.zaryad.data.db.HabitType
 import com.lexeler.zaryad.util.todayEpochDay
 
 private val Accent = Color(0xFFB5FF3A)
@@ -44,20 +42,38 @@ private val TextDim = Color(0xFF9AA4B2)
 private val BgOk = Color(0xFF151A21)
 private val BgSad = Color(0xFF2A1517)
 
+/** ID привычки «Зарядка» — детерминирован миграцией и сидированием. */
+private const val EXERCISE_HABIT_ID = 1L
+
+/** Строка привычки для виджета. */
+private data class WidgetLine(val label: String, val value: String, val complete: Boolean)
+
 class DayWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Graph.init(context)
         val repo = Graph.repository
         val today = todayEpochDay()
-        val day = repo.getDayOnce(today)
+        val entries = repo.getEntriesOnce(today)
+        val habits = repo.getActiveHabitsOnce()
         val studyMin = (repo.studySecondsForDayOnce(today) / 60).toInt()
-        val streak = currentStreak(repo.completeDaysOnce().toSet(), today)
-        val exCount = day.exerciseCount
-        val anyDone = exCount > 0 || day.sport || studyMin > 0 || day.teethCount > 0
+        val streak = repo.currentStreakOnce(today)
+
+        val lines = habits.take(3).map { h ->
+            val mine = entries.filter { it.habitId == h.id }
+            if (h.type == HabitType.COUNTER.name) {
+                val cur = mine.firstOrNull()?.count ?: 0
+                WidgetLine("${h.emoji} ${h.name}", "$cur/${h.target}", cur >= h.target)
+            } else {
+                val done = mine.size
+                WidgetLine("${h.emoji} ${h.name}", "$done/${h.slotsPerDay}", done >= h.slotsPerDay)
+            }
+        }
+        val exerciseDone = entries.any { it.habitId == EXERCISE_HABIT_ID }
+        val anyDone = entries.isNotEmpty() || studyMin > 0
 
         provideContent {
-            WidgetContent(exCount, studyMin, streak, day.sport, anyDone)
+            WidgetContent(streak, studyMin, anyDone, lines, exerciseDone)
         }
     }
 }
@@ -70,13 +86,20 @@ class ToggleExerciseAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         Graph.init(context)
         val today = todayEpochDay()
-        Graph.repository.updateDay(today) { it.copy(exMorning = !it.exMorning) }
+        // Отмечаем первый слот привычки «Зарядка».
+        Graph.repository.toggleHabitSlot(EXERCISE_HABIT_ID, today, 0)
         DayWidget().update(context, glanceId)
     }
 }
 
 @Composable
-private fun WidgetContent(exCount: Int, studyMin: Int, streak: Int, sport: Boolean, anyDone: Boolean) {
+private fun WidgetContent(
+    streak: Int,
+    studyMin: Int,
+    anyDone: Boolean,
+    lines: List<WidgetLine>,
+    exerciseDone: Boolean,
+) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -93,14 +116,17 @@ private fun WidgetContent(exCount: Int, studyMin: Int, streak: Int, sport: Boole
             Text("Заряд", style = TextStyle(color = ColorProvider(TextDim), fontSize = 12.sp))
         }
         Spacer(GlanceModifier.height(8.dp))
-        Text(
-            "Зарядка $exCount/2",
-            style = TextStyle(color = ColorProvider(if (exCount == 2) Accent else TextMain), fontSize = 14.sp, fontWeight = FontWeight.Medium),
-        )
-        Text("Учёба $studyMin мин", style = TextStyle(color = ColorProvider(TextMain), fontSize = 14.sp))
-        if (sport) {
-            Text("Спорт ✓", style = TextStyle(color = ColorProvider(Color(0xFFFFB23E)), fontSize = 13.sp))
+        lines.forEach { line ->
+            Text(
+                "${line.label} ${line.value}",
+                style = TextStyle(
+                    color = ColorProvider(if (line.complete) Accent else TextMain),
+                    fontSize = 13.sp,
+                    fontWeight = if (line.complete) FontWeight.Medium else FontWeight.Normal,
+                ),
+            )
         }
+        Text("Учёба $studyMin мин", style = TextStyle(color = ColorProvider(TextMain), fontSize = 13.sp))
         Spacer(GlanceModifier.height(10.dp))
         Box(
             modifier = GlanceModifier
@@ -112,7 +138,7 @@ private fun WidgetContent(exCount: Int, studyMin: Int, streak: Int, sport: Boole
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = if (exCount > 0) "Зарядка ✓" else "+ Зарядка",
+                text = if (exerciseDone) "Зарядка ✓" else "+ Зарядка",
                 style = TextStyle(color = ColorProvider(BgOk), fontSize = 14.sp, fontWeight = FontWeight.Bold),
             )
         }

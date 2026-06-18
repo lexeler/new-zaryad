@@ -30,6 +30,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.lexeler.zaryad.R
 import com.lexeler.zaryad.ui.screens.CalendarScreen
+import com.lexeler.zaryad.ui.screens.HabitsScreen
 import com.lexeler.zaryad.ui.screens.SettingsScreen
 import com.lexeler.zaryad.ui.screens.StatsScreen
 import com.lexeler.zaryad.ui.screens.StudyScreen
@@ -69,15 +70,17 @@ fun ZaryadRoot(vm: ZaryadViewModel) {
 
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showHabits by rememberSaveable { mutableStateOf(false) }
     val tabs = remember { Tab.entries.toList() }
     val tab = tabs[tabIndex]
 
     if (showSettings) BackHandler { showSettings = false }
+    if (showHabits) BackHandler { showHabits = false }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (!showSettings) {
+            if (!showSettings && !showHabits) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     tabs.forEachIndexed { i, t ->
                         NavigationBarItem(
@@ -101,11 +104,13 @@ fun ZaryadRoot(vm: ZaryadViewModel) {
         val content = Modifier.fillMaxSize().padding(inner)
         when {
             showSettings -> SettingsScreen(vm, onBack = { showSettings = false }, modifier = content)
+            showHabits -> HabitsScreen(vm, onBack = { showHabits = false }, modifier = content)
             else -> when (tab) {
                 Tab.TODAY -> TodayScreen(
                     vm,
                     onOpenSettings = { showSettings = true },
                     onOpenStudy = { tabIndex = Tab.STUDY.ordinal },
+                    onOpenHabits = { showHabits = true },
                     modifier = content,
                 )
                 Tab.STUDY -> StudyScreen(vm, modifier = content)

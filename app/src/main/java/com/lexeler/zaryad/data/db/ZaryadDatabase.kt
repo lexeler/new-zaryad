@@ -6,12 +6,20 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [DayEntity::class, SubjectEntity::class, StudySessionEntity::class],
-    version = 1,
-    exportSchema = false,
+    entities = [
+        DayEntity::class,
+        HabitEntity::class,
+        HabitEntryEntity::class,
+        SubjectEntity::class,
+        StudySessionEntity::class,
+    ],
+    version = 2,
+    exportSchema = true,
 )
 abstract class ZaryadDatabase : RoomDatabase() {
     abstract fun dayDao(): DayDao
+    abstract fun habitDao(): HabitDao
+    abstract fun habitEntryDao(): HabitEntryDao
     abstract fun subjectDao(): SubjectDao
     abstract fun studyDao(): StudyDao
 
@@ -24,7 +32,10 @@ abstract class ZaryadDatabase : RoomDatabase() {
                     context.applicationContext,
                     ZaryadDatabase::class.java,
                     "zaryad.db",
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
     }
 }

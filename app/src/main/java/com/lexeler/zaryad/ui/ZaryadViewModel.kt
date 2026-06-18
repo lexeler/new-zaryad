@@ -8,18 +8,20 @@ import androidx.lifecycle.viewModelScope
 import com.lexeler.zaryad.Graph
 import com.lexeler.zaryad.data.db.DayEntity
 import com.lexeler.zaryad.data.db.DayTotal
+import com.lexeler.zaryad.data.db.HabitEntity
+import com.lexeler.zaryad.data.db.HabitEntryEntity
+import com.lexeler.zaryad.data.db.HabitRangeTotal
+import com.lexeler.zaryad.data.db.HabitType
 import com.lexeler.zaryad.data.db.SubjectEntity
 import com.lexeler.zaryad.data.db.SubjectTotal
 import com.lexeler.zaryad.data.prefs.Settings
-import kotlinx.coroutines.flow.Flow
-import java.time.YearMonth
-import com.lexeler.zaryad.domain.isStreakComplete
 import com.lexeler.zaryad.domain.bestStreak
 import com.lexeler.zaryad.domain.currentStreak
 import com.lexeler.zaryad.reminder.ReminderScheduler
 import com.lexeler.zaryad.timer.StudyTimerService
 import com.lexeler.zaryad.util.todayEpochDay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 
 data class StreakInfo(val current: Int, val best: Int)
 
@@ -56,12 +59,48 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
 
     private val started = SharingStarted.WhileSubscribed(5_000)
 
+    // --- Привычки ---
+
+    val habits: StateFlow<List<HabitEntity>> =
+        repo.observeHabits().stateIn(viewModelScope, started, emptyList())
+
+    val allHabits: StateFlow<List<HabitEntity>> =
+        repo.observeAllHabits().stateIn(viewModelScope, started, emptyList())
+
+    val todayEntries: StateFlow<List<HabitEntryEntity>> =
+        _today.flatMapLatest { repo.observeEntriesForDay(it) }
+            .stateIn(viewModelScope, started, emptyList())
+
+    fun entriesForDay(epochDay: Long): Flow<List<HabitEntryEntity>> =
+        repo.observeEntriesForDay(epochDay)
+
+    /** Карта epochDay → число выполненных streak-слотов (для календаря и статистики). */
+    val streakCountsByDay: StateFlow<Map<Long, Int>> =
+        repo.observeStreakCountsPerDay()
+            .map { list -> list.associate { it.epochDay to it.entryCount } }
+            .stateIn(viewModelScope, started, emptyMap())
+
+    /** Сколько streak-слотов ожидается за день (сумма slotsPerDay активных streak-привычек). */
+    val expectedStreakSlots: StateFlow<Int> =
+        repo.observeAllHabits()
+            .map { habits -> habits.filter { !it.archived && it.streakWeight }.sumOf { it.slotsPerDay } }
+            .stateIn(viewModelScope, started, 0)
+
+    /** Выполнение привычек за последние 30 дней (по числу слотов). */
+    val recentHabitTotals: StateFlow<List<HabitRangeTotal>> =
+        _today.flatMapLatest { repo.observeHabitTotalsInRange(it - 29, it) }
+            .stateIn(viewModelScope, started, emptyList())
+
+    // --- Предметы ---
+
     val subjects: StateFlow<List<SubjectEntity>> =
         repo.observeSubjects().stateIn(viewModelScope, started, emptyList())
 
     /** Все предметы, включая архивные — для пончиков/легенд с историей. */
     val allSubjects: StateFlow<List<SubjectEntity>> =
         repo.observeAllSubjects().stateIn(viewModelScope, started, emptyList())
+
+    // --- Текущий день ---
 
     val todayDay: StateFlow<DayEntity> =
         _today.flatMapLatest { d -> repo.observeDay(d).map { it ?: DayEntity(d) } }
@@ -78,11 +117,29 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<Settings> =
         settingsRepo.settings.stateIn(viewModelScope, started, Settings())
 
+    // --- Серия ---
+
     val streak: StateFlow<StreakInfo> =
-        combine(repo.observeAllDays(), _today) { days, today ->
-            val complete = days.filter { it.isStreakComplete }.map { it.epochDay }.toSet()
-            StreakInfo(currentStreak(complete, today), bestStreak(complete))
+        combine(
+            repo.observeAllHabits(),
+            repo.observeStreakCountsPerDay(),
+            _today,
+        ) { habits, counts, today ->
+            val expected = habits
+                .filter { !it.archived && it.streakWeight }
+                .sumOf { it.slotsPerDay }
+            if (expected == 0) {
+                StreakInfo(0, 0)
+            } else {
+                val complete = counts
+                    .filter { it.entryCount >= expected }
+                    .map { it.epochDay }
+                    .toSet()
+                StreakInfo(currentStreak(complete, today), bestStreak(complete))
+            }
         }.stateIn(viewModelScope, started, StreakInfo(0, 0))
+
+    // --- Таймер ---
 
     val timer: StateFlow<TimerUi> =
         combine(settingsRepo.timerStart, settingsRepo.timerSubject, subjects) { start, subjId, subs ->
@@ -103,6 +160,8 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(1000), System.currentTimeMillis())
 
+    // --- Статистика учёбы ---
+
     val weeklyDailyTotals: StateFlow<List<DayTotal>> =
         _today.flatMapLatest { repo.observeDailyTotalsInRange(it - 6, it) }
             .stateIn(viewModelScope, started, emptyList())
@@ -111,33 +170,52 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
         _today.flatMapLatest { repo.observeSubjectTotalsInRange(it - 6, it) }
             .stateIn(viewModelScope, started, emptyList())
 
-    val recentDays: StateFlow<List<DayEntity>> =
-        _today.flatMapLatest { repo.observeDays(it - 29, it) }
-            .stateIn(viewModelScope, started, emptyList())
-
     val totalStudySeconds: StateFlow<Long> =
         repo.observeStudyTotalAllTime().stateIn(viewModelScope, started, 0L)
-
-    fun daysInMonth(ym: YearMonth): Flow<List<DayEntity>> =
-        repo.observeDays(ym.atDay(1).toEpochDay(), ym.atEndOfMonth().toEpochDay())
 
     fun studyInMonth(ym: YearMonth): Flow<List<DayTotal>> =
         repo.observeDailyTotalsInRange(ym.atDay(1).toEpochDay(), ym.atEndOfMonth().toEpochDay())
 
     // --- Действия: привычки ---
 
-    fun toggleExerciseMorning() = mutateToday { it.copy(exMorning = !it.exMorning) }
-    fun toggleExerciseEvening() = mutateToday { it.copy(exEvening = !it.exEvening) }
-    fun toggleTeethMorning() = mutateToday { it.copy(teethMorning = !it.teethMorning) }
-    fun toggleTeethEvening() = mutateToday { it.copy(teethEvening = !it.teethEvening) }
-    fun toggleSport() = mutateToday { it.copy(sport = !it.sport) }
-
-    fun toggleField(epochDay: Long, transform: (DayEntity) -> DayEntity) {
-        viewModelScope.launch { repo.updateDay(epochDay) { transform(it) } }
+    fun toggleHabitSlot(habitId: Long, epochDay: Long, slot: Int) {
+        viewModelScope.launch { repo.toggleHabitSlot(habitId, epochDay, slot) }
     }
 
-    private fun mutateToday(transform: (DayEntity) -> DayEntity) {
-        viewModelScope.launch { repo.updateDay(_today.value, transform) }
+    fun incrementCounter(habitId: Long, epochDay: Long, current: Int) {
+        viewModelScope.launch { repo.setCounter(habitId, epochDay, current + 1) }
+    }
+
+    fun decrementCounter(habitId: Long, epochDay: Long, current: Int) {
+        viewModelScope.launch { repo.setCounter(habitId, epochDay, (current - 1).coerceAtLeast(0)) }
+    }
+
+    fun addHabit(
+        name: String,
+        emoji: String,
+        colorArgb: Int,
+        type: HabitType,
+        slotsPerDay: Int,
+        target: Int = slotsPerDay,
+        scheduleDays: Int = 127,
+        streakWeight: Boolean = false,
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repo.addHabit(name, emoji, colorArgb, type, slotsPerDay, target, scheduleDays, streakWeight)
+        }
+    }
+
+    fun updateHabit(habit: HabitEntity) {
+        viewModelScope.launch { repo.updateHabit(habit) }
+    }
+
+    fun archiveHabit(habit: HabitEntity) {
+        viewModelScope.launch { repo.archiveHabit(habit) }
+    }
+
+    fun updateNote(epochDay: Long, note: String?) {
+        viewModelScope.launch { repo.updateNote(epochDay, note) }
     }
 
     // --- Действия: таймер ---

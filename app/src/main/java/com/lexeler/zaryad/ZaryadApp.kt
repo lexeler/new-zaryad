@@ -15,6 +15,7 @@ class ZaryadApp : Application() {
         Graph.init(this)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch { Graph.repository.ensureSeeded() }
+        scope.launch { Graph.repository.ensureHabitsSeeded() }
         scope.launch { ReminderScheduler.applyFromSettings(this@ZaryadApp) }
         // При любом изменении данных обновляем виджет на главном экране.
         Graph.repository.onChanged = {

@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lexeler.zaryad.domain.exerciseCount
+import com.lexeler.zaryad.data.db.HabitType
 import com.lexeler.zaryad.ui.ZaryadViewModel
 import com.lexeler.zaryad.ui.components.BarSpec
 import com.lexeler.zaryad.ui.components.DonutSlice
@@ -39,9 +39,7 @@ import com.lexeler.zaryad.ui.components.StudyDonut
 import com.lexeler.zaryad.ui.components.WeeklyBars
 import com.lexeler.zaryad.ui.components.ZaryadCard
 import com.lexeler.zaryad.ui.theme.Accent
-import com.lexeler.zaryad.ui.theme.RingExercise
 import com.lexeler.zaryad.ui.theme.RingStudy
-import com.lexeler.zaryad.ui.theme.SportColor
 import com.lexeler.zaryad.util.formatDuration
 import com.lexeler.zaryad.util.weekdayShort
 import java.time.LocalDate
@@ -53,7 +51,8 @@ fun StatsScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
     val weekTotals by vm.weeklyDailyTotals.collectAsStateWithLifecycle()
     val weekSubjects by vm.weeklySubjectTotals.collectAsStateWithLifecycle()
     val allSubjects by vm.allSubjects.collectAsStateWithLifecycle()
-    val recent by vm.recentDays.collectAsStateWithLifecycle()
+    val habits by vm.habits.collectAsStateWithLifecycle()
+    val habitTotals by vm.recentHabitTotals.collectAsStateWithLifecycle()
     val totalSec by vm.totalStudySeconds.collectAsStateWithLifecycle()
 
     val byDay = weekTotals.associate { it.epochDay to it.totalSec }
@@ -71,11 +70,15 @@ fun StatsScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
         allSubjects.find { it.id == t.subjectId }?.let { s -> DonutSlice(s.name, t.totalSec.toFloat(), Color(s.color)) }
     }
 
-    val exDone = recent.sumOf { it.exerciseCount }
-    // Делитель — дни от первой отметки в окне до сегодня (нетронутые дни тоже считаются).
-    val span = if (recent.isEmpty()) 0L else (today - recent.minOf { it.epochDay } + 1).coerceIn(1L, 30L)
-    val exPct = if (span > 0) ((exDone * 100) / (span * 2)).toInt().coerceIn(0, 100) else 0
-    val sportDays = recent.count { it.sport }
+    // Выполнение каждой привычки за последние 30 дней.
+    val completedById = habitTotals.associate { it.habitId to it.completedSlots }
+    val habitStats = habits.map { h ->
+        val span = (today - h.createdEpochDay + 1).coerceIn(1L, 30L)
+        val done = completedById[h.id] ?: 0
+        val denom = if (h.type == HabitType.COUNTER.name) span else span * h.slotsPerDay.coerceAtLeast(1)
+        val pct = if (denom > 0) ((done * 100) / denom).toInt().coerceIn(0, 100) else 0
+        Triple(h.emoji + " " + h.name, pct, Color(h.colorArgb))
+    }
     val studyHours = totalSec / 3600
 
     Column(
@@ -137,12 +140,23 @@ fun StatsScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
         }
 
         // Привычки за 30 дней
-        SectionTitle("За последние 30 дней")
+        SectionTitle("Привычки за 30 дней")
         ZaryadCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(22.dp)) {
-                StatBig("$exPct%", "зарядки", Modifier.weight(1f), color = RingExercise)
-                StatBig("$sportDays", "раз спорт", Modifier.weight(1f), color = SportColor)
-                StatBig("$studyHours ч", "учёбы всего", Modifier.weight(1f), color = RingStudy)
+            Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (habitStats.isEmpty()) {
+                    Text("Пока нет привычек", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    habitStats.forEach { (label, pct, color) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(color))
+                            Spacer(Modifier.size(10.dp))
+                            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+                            Text("$pct%", style = MaterialTheme.typography.titleMedium, color = color)
+                        }
+                    }
+                }
+                Spacer(Modifier.size(2.dp))
+                Text("Учёба всего: $studyHours ч", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
