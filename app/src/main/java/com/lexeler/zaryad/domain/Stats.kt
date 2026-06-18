@@ -14,6 +14,29 @@ fun currentStreak(completeDays: Set<Long>, today: Long): Int {
     return streak
 }
 
+/**
+ * Текущая серия с «мягким» режимом (grace): один пропуск между закрытыми днями
+ * не обрывает серию. Сам пропущенный день в счёт не идёт — он лишь мостик.
+ * Grace не запускает серию с нуля (нужен хотя бы один закрытый день в начале).
+ */
+fun currentStreakWithGrace(completeDays: Set<Long>, today: Long): Int {
+    var streak = 0
+    var graceUsed = false
+    var d = if (completeDays.contains(today)) today else today - 1
+    while (true) {
+        if (completeDays.contains(d)) {
+            streak++
+            d--
+        } else if (!graceUsed && streak > 0) {
+            graceUsed = true
+            d--
+        } else {
+            break
+        }
+    }
+    return streak
+}
+
 /** Лучшая серия за всё время. */
 fun bestStreak(completeDays: Collection<Long>): Int {
     if (completeDays.isEmpty()) return 0

@@ -231,3 +231,48 @@ interface StudyDao {
     @Query("SELECT COALESCE(SUM(durationSec), 0) FROM study_session")
     fun observeTotalAllTime(): Flow<Long>
 }
+
+/**
+ * Полный экспорт/импорт всех таблиц. Импорт — атомарная замена в одной транзакции:
+ * сначала чистим (с учётом FK: записи до привычек), затем вставляем (привычки до записей).
+ */
+@Dao
+interface BackupDao {
+    @Query("SELECT * FROM habit") suspend fun allHabits(): List<HabitEntity>
+    @Query("SELECT * FROM habit_entry") suspend fun allEntries(): List<HabitEntryEntity>
+    @Query("SELECT * FROM subject") suspend fun allSubjects(): List<SubjectEntity>
+    @Query("SELECT * FROM study_session") suspend fun allSessions(): List<StudySessionEntity>
+    @Query("SELECT * FROM day") suspend fun allDays(): List<DayEntity>
+
+    @Query("DELETE FROM habit_entry") suspend fun clearEntries()
+    @Query("DELETE FROM habit") suspend fun clearHabits()
+    @Query("DELETE FROM study_session") suspend fun clearSessions()
+    @Query("DELETE FROM subject") suspend fun clearSubjects()
+    @Query("DELETE FROM day") suspend fun clearDays()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertHabits(items: List<HabitEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertEntries(items: List<HabitEntryEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertSubjects(items: List<SubjectEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertSessions(items: List<StudySessionEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertDays(items: List<DayEntity>)
+
+    @Transaction
+    suspend fun replaceAll(
+        habits: List<HabitEntity>,
+        entries: List<HabitEntryEntity>,
+        subjects: List<SubjectEntity>,
+        sessions: List<StudySessionEntity>,
+        days: List<DayEntity>,
+    ) {
+        clearEntries()
+        clearSessions()
+        clearHabits()
+        clearSubjects()
+        clearDays()
+        insertHabits(habits)
+        insertSubjects(subjects)
+        insertEntries(entries)
+        insertSessions(sessions)
+        insertDays(days)
+    }
+}

@@ -129,3 +129,13 @@ val MIGRATION_1_2 = Migration(1, 2) { db: SupportSQLiteDatabase ->
     db.execSQL("DROP TABLE day")
     db.execSQL("ALTER TABLE day_new RENAME TO day")
 }
+
+/**
+ * Миграция v2 → v3: индивидуальные напоминания привычек.
+ * Добавляем три столбца в habit с безопасными дефолтами (напоминание выключено).
+ */
+val MIGRATION_2_3 = Migration(2, 3) { db: SupportSQLiteDatabase ->
+    db.execSQL("ALTER TABLE habit ADD COLUMN reminderEnabled INTEGER NOT NULL DEFAULT 0")
+    db.execSQL("ALTER TABLE habit ADD COLUMN reminderHour INTEGER NOT NULL DEFAULT 9")
+    db.execSQL("ALTER TABLE habit ADD COLUMN reminderMinute INTEGER NOT NULL DEFAULT 0")
+}

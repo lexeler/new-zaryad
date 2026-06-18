@@ -16,6 +16,7 @@ class ReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 ReminderScheduler.applyFromSettings(app)
+                ReminderScheduler.applyHabitReminders(app)
             } finally {
                 pending.finish()
             }

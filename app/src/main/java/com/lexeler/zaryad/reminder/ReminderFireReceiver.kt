@@ -20,6 +20,24 @@ class ReminderFireReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ReminderScheduler.ACTION_FIRE) return
         val app = context.applicationContext
+        val habitId = intent.getLongExtra(ReminderScheduler.EXTRA_HABIT_ID, -1L)
+        if (habitId > 0) {
+            // Индивидуальное напоминание привычки — нужен доступ к БД, всё в goAsync.
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    com.lexeler.zaryad.Graph.init(app)
+                    val h = com.lexeler.zaryad.Graph.repository.getHabitOnce(habitId)
+                    if (h != null && h.reminderEnabled && !h.archived) {
+                        showHabitNotification(app, h)
+                        ReminderScheduler.rescheduleHabit(app, habitId)
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
         val slot = intent.getStringExtra(ReminderScheduler.EXTRA_SLOT) ?: ReminderScheduler.SLOT_MORNING
         showNotification(app, slot)
         val pending = goAsync()
@@ -32,8 +50,28 @@ class ReminderFireReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun showNotification(context: Context, slot: String) {
-        val nm = context.getSystemService(NotificationManager::class.java)
+    private fun showHabitNotification(context: Context, habit: com.lexeler.zaryad.data.db.HabitEntity) {
+        ensureChannel(context)
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_zaryad)
+            .setContentTitle("${habit.emoji} ${habit.name}")
+            .setContentText("Пора отметить — не теряй заряд!")
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open)
+            .build()
+        nm(context).notify(3000 + habit.id.toInt(), notif)
+    }
+
+    private fun nm(context: Context): NotificationManager =
+        context.getSystemService(NotificationManager::class.java)
+
+    private fun ensureChannel(context: Context) {
+        val nm = nm(context)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, context.getString(R.string.channel_reminder_name), NotificationManager.IMPORTANCE_HIGH).apply {
@@ -41,6 +79,11 @@ class ReminderFireReceiver : BroadcastReceiver() {
                 },
             )
         }
+    }
+
+    private fun showNotification(context: Context, slot: String) {
+        ensureChannel(context)
+        val nm = nm(context)
 
         val (title, text, id) = if (slot == ReminderScheduler.SLOT_MORNING) {
             Triple("Доброе утро! ⚡", "Время зарядки. Заряди день с самого утра.", 2001)

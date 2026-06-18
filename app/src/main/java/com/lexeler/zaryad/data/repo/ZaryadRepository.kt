@@ -1,6 +1,8 @@
 package com.lexeler.zaryad.data.repo
 
 import android.content.Context
+import com.lexeler.zaryad.data.backup.BackupData
+import com.lexeler.zaryad.data.backup.BackupManager
 import com.lexeler.zaryad.data.db.DayCompletion
 import com.lexeler.zaryad.data.db.DayEntity
 import com.lexeler.zaryad.data.db.DayStreakCount
@@ -18,6 +20,7 @@ import com.lexeler.zaryad.domain.DEFAULT_HABITS
 import com.lexeler.zaryad.domain.DEFAULT_SUBJECTS
 import com.lexeler.zaryad.domain.SUBJECT_PALETTE
 import com.lexeler.zaryad.domain.currentStreak
+import com.lexeler.zaryad.domain.currentStreakWithGrace
 import com.lexeler.zaryad.util.epochDayOf
 import com.lexeler.zaryad.util.todayEpochDay
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +36,7 @@ class ZaryadRepository(
     private val habitEntryDao = db.habitEntryDao()
     private val subjectDao = db.subjectDao()
     private val studyDao = db.studyDao()
+    private val backupDao = db.backupDao()
 
     /** Хук обновления виджета; навешивается из Graph после инициализации виджета. */
     var onChanged: (() -> Unit)? = null
@@ -61,6 +65,7 @@ class ZaryadRepository(
 
     suspend fun getHabitOnce(id: Long): HabitEntity? = habitDao.getOnce(id)
     suspend fun getActiveHabitsOnce(): List<HabitEntity> = habitDao.getActiveOnce()
+    suspend fun getAllHabitsOnce(): List<HabitEntity> = habitDao.getAllOnce()
 
     fun observeEntriesForDay(epochDay: Long): Flow<List<HabitEntryEntity>> =
         habitEntryDao.observeForDay(epochDay)
@@ -99,8 +104,14 @@ class ZaryadRepository(
     }
 
     /** Текущая серия одним запросом — для виджета (без подписки на Flow). */
-    suspend fun currentStreakOnce(today: Long): Int =
-        currentStreak(completeStreakDaysOnce(), today)
+    suspend fun currentStreakOnce(today: Long): Int {
+        val days = completeStreakDaysOnce()
+        return if (settings.current().graceEnabled) {
+            currentStreakWithGrace(days, today)
+        } else {
+            currentStreak(days, today)
+        }
+    }
 
     // --- Привычки: запись ---
 
@@ -130,6 +141,9 @@ class ZaryadRepository(
         target: Int = slotsPerDay,
         scheduleDays: Int = 127,
         streakWeight: Boolean = false,
+        reminderEnabled: Boolean = false,
+        reminderHour: Int = 9,
+        reminderMinute: Int = 0,
     ): Long {
         val order = habitDao.maxOrder() + 1
         val today = LocalDate.now().toEpochDay()
@@ -146,6 +160,9 @@ class ZaryadRepository(
                 sortOrder = order,
                 createdEpochDay = today,
                 streakWeight = streakWeight,
+                reminderEnabled = reminderEnabled,
+                reminderHour = reminderHour,
+                reminderMinute = reminderMinute,
             )
         ).also { notifyChanged() }
     }
@@ -240,6 +257,32 @@ class ZaryadRepository(
         studyDao.observeSubjectDailyTotalsInRange(subjectId, from, to)
 
     fun observeStudyTotalAllTime(): Flow<Long> = studyDao.observeTotalAllTime()
+
+    // --- Бэкап ---
+
+    /** Сериализовать все данные и настройки в JSON. */
+    suspend fun exportAll(exportedAtMillis: Long): String =
+        BackupManager.export(
+            habits = backupDao.allHabits(),
+            entries = backupDao.allEntries(),
+            subjects = backupDao.allSubjects(),
+            sessions = backupDao.allSessions(),
+            days = backupDao.allDays(),
+            settings = settings.current(),
+            exportedAtMillis = exportedAtMillis,
+        )
+
+    /** Полная замена данных + настроек в одной транзакции. Онбординг помечается пройденным. */
+    suspend fun importAll(data: BackupData) {
+        backupDao.replaceAll(data.habits, data.entries, data.subjects, data.sessions, data.days)
+        settings.update {
+            data.settings.copy(
+                onboardingComplete = true,
+                celebratedEpochDay = it.celebratedEpochDay,
+            )
+        }
+        notifyChanged()
+    }
 
     suspend fun addSession(subjectId: Long, startMillis: Long, durationSec: Long) {
         if (durationSec <= 0) return

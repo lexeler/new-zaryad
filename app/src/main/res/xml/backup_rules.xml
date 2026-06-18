@@ -1,4 +1,5 @@
 <full-backup-content>
+    <!-- Только база данных. DataStore не включён → в бэкап не попадает
+         (не восстанавливаем устаревшее состояние таймера/настроек). -->
     <include domain="database" path="."/>
-    <include domain="file" path="datastore/"/>
 </full-backup-content>

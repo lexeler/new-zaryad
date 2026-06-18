@@ -3,9 +3,12 @@
 package com.lexeler.zaryad.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lexeler.zaryad.Graph
+import com.lexeler.zaryad.data.backup.BackupManager
+import com.lexeler.zaryad.data.backup.IncompatibleBackupException
 import com.lexeler.zaryad.data.db.DayCompletion
 import com.lexeler.zaryad.data.db.DayEntity
 import com.lexeler.zaryad.data.db.DayTotal
@@ -17,9 +20,11 @@ import com.lexeler.zaryad.data.db.SubjectEntity
 import com.lexeler.zaryad.data.db.SubjectTotal
 import com.lexeler.zaryad.data.prefs.Settings
 import com.lexeler.zaryad.data.prefs.SettingsRepository
+import com.lexeler.zaryad.domain.DefaultHabit
 import com.lexeler.zaryad.domain.MascotMood
 import com.lexeler.zaryad.domain.bestStreak
 import com.lexeler.zaryad.domain.currentStreak
+import com.lexeler.zaryad.domain.currentStreakWithGrace
 import com.lexeler.zaryad.domain.daysMissed
 import com.lexeler.zaryad.domain.moodForState
 import com.lexeler.zaryad.reminder.ReminderScheduler
@@ -135,7 +140,8 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
             repo.observeAllHabits(),
             repo.observeStreakCountsPerDay(),
             _today,
-        ) { habits, counts, today ->
+            settingsRepo.settings,
+        ) { habits, counts, today, s ->
             val expected = habits
                 .filter { !it.archived && it.streakWeight }
                 .sumOf { it.slotsPerDay }
@@ -146,7 +152,8 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
                     .filter { it.entryCount >= expected }
                     .map { it.epochDay }
                     .toSet()
-                StreakInfo(currentStreak(complete, today), bestStreak(complete))
+                val cur = if (s.graceEnabled) currentStreakWithGrace(complete, today) else currentStreak(complete, today)
+                StreakInfo(cur, bestStreak(complete))
             }
         }.stateIn(viewModelScope, started, StreakInfo(0, 0))
 
@@ -299,19 +306,97 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
         target: Int = slotsPerDay,
         scheduleDays: Int = 127,
         streakWeight: Boolean = false,
+        reminderEnabled: Boolean = false,
+        reminderHour: Int = 9,
+        reminderMinute: Int = 0,
     ) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            repo.addHabit(name, emoji, colorArgb, type, slotsPerDay, target, scheduleDays, streakWeight)
+            repo.addHabit(
+                name, emoji, colorArgb, type, slotsPerDay, target, scheduleDays, streakWeight,
+                reminderEnabled, reminderHour, reminderMinute,
+            )
+            ReminderScheduler.applyHabitReminders(getApplication())
         }
     }
 
     fun updateHabit(habit: HabitEntity) {
-        viewModelScope.launch { repo.updateHabit(habit) }
+        viewModelScope.launch {
+            repo.updateHabit(habit)
+            ReminderScheduler.applyHabitReminders(getApplication())
+        }
     }
 
     fun archiveHabit(habit: HabitEntity) {
-        viewModelScope.launch { repo.archiveHabit(habit) }
+        viewModelScope.launch {
+            repo.archiveHabit(habit)
+            ReminderScheduler.applyHabitReminders(getApplication())
+        }
+    }
+
+    /** Завершение онбординга: создаём выбранные привычки, применяем напоминания, ставим флаг. */
+    fun completeOnboarding(
+        habits: List<DefaultHabit>,
+        remindersEnabled: Boolean,
+        morningHour: Int,
+        morningMinute: Int,
+        eveningHour: Int,
+        eveningMinute: Int,
+    ) {
+        viewModelScope.launch {
+            habits.forEach { h ->
+                repo.addHabit(
+                    h.name, h.emoji, h.colorArgb, h.type, h.slotsPerDay, h.slotsPerDay, 127, h.streakWeight,
+                )
+            }
+            settingsRepo.update {
+                it.copy(
+                    onboardingComplete = true,
+                    remindersEnabled = remindersEnabled,
+                    morningHour = morningHour,
+                    morningMinute = morningMinute,
+                    eveningHour = eveningHour,
+                    eveningMinute = eveningMinute,
+                )
+            }
+            ReminderScheduler.applyFromSettings(getApplication())
+        }
+    }
+
+    // --- Бэкап (SAF) ---
+
+    fun exportTo(uri: Uri, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = try {
+                val json = repo.exportAll(System.currentTimeMillis())
+                getApplication<Application>().contentResolver.openOutputStream(uri)?.use {
+                    it.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("no stream")
+                true
+            } catch (_: Exception) {
+                false
+            }
+            onDone(ok)
+        }
+    }
+
+    fun importFrom(uri: Uri, onDone: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val text = getApplication<Application>().contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                } ?: throw IncompatibleBackupException("Не удалось открыть файл.")
+                val data = BackupManager.parse(text)
+                repo.importAll(data)
+                ReminderScheduler.applyFromSettings(getApplication())
+                ReminderScheduler.applyHabitReminders(getApplication())
+                onDone(true, null)
+            } catch (e: IncompatibleBackupException) {
+                onDone(false, e.message)
+            } catch (e: Exception) {
+                onDone(false, "Не удалось импортировать данные.")
+            }
+        }
     }
 
     fun updateNote(epochDay: Long, note: String?) {

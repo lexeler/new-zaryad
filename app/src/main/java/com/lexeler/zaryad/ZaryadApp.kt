@@ -15,8 +15,20 @@ class ZaryadApp : Application() {
         Graph.init(this)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch { Graph.repository.ensureSeeded() }
-        scope.launch { Graph.repository.ensureHabitsSeeded() }
-        scope.launch { ReminderScheduler.applyFromSettings(this@ZaryadApp) }
+        scope.launch {
+            // Онбординг: мигрированные/существующие пользователи (с привычками) его не видят —
+            // помечаем флаг сразу. Свежая установка без привычек пройдёт онбординг, который
+            // сам создаст выбранные привычки, поэтому здесь НЕ сидируем заранее.
+            val s = Graph.settings.current()
+            val hasHabits = Graph.repository.getActiveHabitsOnce().isNotEmpty()
+            if (!s.onboardingComplete && hasHabits) {
+                Graph.settings.update { it.copy(onboardingComplete = true) }
+            } else if (s.onboardingComplete && !hasHabits) {
+                Graph.repository.ensureHabitsSeeded() // страховка от пустого состояния
+            }
+            ReminderScheduler.applyFromSettings(this@ZaryadApp)
+            ReminderScheduler.applyHabitReminders(this@ZaryadApp)
+        }
         // При любом изменении данных обновляем виджет на главном экране.
         Graph.repository.onChanged = {
             scope.launch { DayWidget().updateAll(applicationContext) }

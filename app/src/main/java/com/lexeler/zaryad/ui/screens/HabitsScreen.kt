@@ -62,10 +62,10 @@ fun HabitsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier = M
             key = editorKey,
             initial = editing,
             onCancel = { showEditor = false },
-            onSave = { name, emoji, color, type, slots, target, schedule, streak ->
+            onSave = { name, emoji, color, type, slots, target, schedule, streak, remOn, remH, remM ->
                 val cur = editing
                 if (cur == null) {
-                    vm.addHabit(name, emoji, color, type, slots, target, schedule, streak)
+                    vm.addHabit(name, emoji, color, type, slots, target, schedule, streak, remOn, remH, remM)
                 } else {
                     val s = if (type == HabitType.COUNTER) 1 else slots
                     vm.updateHabit(
@@ -78,6 +78,9 @@ fun HabitsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier = M
                             target = if (type == HabitType.COUNTER) target else s,
                             scheduleDays = schedule,
                             streakWeight = streak,
+                            reminderEnabled = remOn,
+                            reminderHour = remH,
+                            reminderMinute = remM,
                         )
                     )
                 }
@@ -163,9 +166,10 @@ private fun HabitEditor(
     key: Int,
     initial: HabitEntity?,
     onCancel: () -> Unit,
-    onSave: (String, String, Int, HabitType, Int, Int, Int, Boolean) -> Unit,
+    onSave: (String, String, Int, HabitType, Int, Int, Int, Boolean, Boolean, Int, Int) -> Unit,
     onArchive: (() -> Unit)?,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var name by remember(key) { mutableStateOf(initial?.name ?: "") }
     var emoji by remember(key) { mutableStateOf(initial?.emoji ?: HABIT_EMOJI.first()) }
     var color by remember(key) { mutableIntStateOf(initial?.colorArgb ?: HABIT_PALETTE.first()) }
@@ -182,6 +186,9 @@ private fun HabitEditor(
     var everyDay by remember(key) { mutableStateOf((initial?.scheduleDays ?: EVERY_DAY) == EVERY_DAY) }
     var mask by remember(key) { mutableIntStateOf(initial?.scheduleDays ?: EVERY_DAY) }
     var streakWeight by remember(key) { mutableStateOf(initial?.streakWeight ?: false) }
+    var reminderOn by remember(key) { mutableStateOf(initial?.reminderEnabled ?: false) }
+    var reminderHour by remember(key) { mutableIntStateOf(initial?.reminderHour ?: 9) }
+    var reminderMinute by remember(key) { mutableIntStateOf(initial?.reminderMinute ?: 0) }
 
     Column(
         modifier = Modifier
@@ -312,10 +319,45 @@ private fun HabitEditor(
             }
         }
 
+        ZaryadCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Напоминание", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                        Text("Будильник для этой привычки", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = reminderOn,
+                        onCheckedChange = { reminderOn = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = MaterialTheme.colorScheme.background),
+                    )
+                }
+                if (reminderOn) {
+                    Surface(
+                        onClick = {
+                            android.app.TimePickerDialog(
+                                context,
+                                { _, hh, mm -> reminderHour = hh; reminderMinute = mm },
+                                reminderHour, reminderMinute, true,
+                            ).show()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Время", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+                            Text("%02d:%02d".format(reminderHour, reminderMinute), style = MaterialTheme.typography.titleMedium, color = Accent)
+                        }
+                    }
+                }
+            }
+        }
+
         Surface(
             onClick = {
                 val effectiveMask = if (everyDay) EVERY_DAY else mask.coerceAtLeast(1)
-                onSave(name, emoji, color, type, slots, target, effectiveMask, streakWeight)
+                onSave(name, emoji, color, type, slots, target, effectiveMask, streakWeight, reminderOn, reminderHour, reminderMinute)
             },
             shape = RoundedCornerShape(18.dp),
             color = if (name.isBlank()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary,

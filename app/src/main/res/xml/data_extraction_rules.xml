@@ -1,7 +1,8 @@
 <data-extraction-rules>
     <cloud-backup>
+        <!-- DataStore намеренно не включён в облачный бэкап: иначе на новом
+             устройстве восстановилось бы устаревшее состояние таймера. -->
         <include domain="database" path="."/>
-        <include domain="file" path="datastore/"/>
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="."/>

@@ -1,6 +1,9 @@
 package com.lexeler.zaryad.ui.screens
 
 import android.app.TimePickerDialog
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +54,25 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
     val subjects by vm.subjects.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            vm.exportTo(uri) { ok ->
+                Toast.makeText(context, if (ok) "Данные сохранены" else "Не удалось сохранить", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            vm.importFrom(uri) { ok, msg ->
+                Toast.makeText(context, if (ok) "Данные восстановлены" else (msg ?: "Не удалось импортировать"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -194,6 +216,62 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
                 }
                 Surface(onClick = { showAdd = true }, shape = RoundedCornerShape(14.dp), color = Accent.copy(alpha = 0.16f), modifier = Modifier.fillMaxWidth()) {
                     Text("+ Добавить предмет", color = Accent, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(14.dp))
+                }
+            }
+        }
+
+        // Серия
+        SectionTitle("Серия")
+        ZaryadCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Мягкая серия", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                    Text("Один пропуск не обрывает серию", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = settings.graceEnabled,
+                    onCheckedChange = { on -> vm.updateSettings { it.copy(graceEnabled = on) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = MaterialTheme.colorScheme.background),
+                )
+            }
+        }
+
+        // Данные
+        SectionTitle("Данные")
+        ZaryadCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Резервная копия всех привычек, отметок, предметов и занятий в один файл JSON.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(
+                    onClick = { exportLauncher.launch("zaryad-backup.json") },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Экспорт данных",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+                Surface(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Импорт данных (заменит текущие)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                 }
             }
         }

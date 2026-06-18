@@ -38,6 +38,10 @@ data class HabitEntity(
     val archived: Boolean = false,
     val createdEpochDay: Long,
     val streakWeight: Boolean = true,
+    // Индивидуальное напоминание (per-habit). reminderEnabled=false → будильник не ставится.
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 9,
+    val reminderMinute: Int = 0,
 )
 
 /** Тип привычки. TIMED зарезервирован для v3 — таймер учёбы остаётся отдельным. */
