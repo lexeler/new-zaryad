@@ -80,6 +80,9 @@ class ZaryadRepository(
     fun observeDailyCompletionInRange(from: Long, to: Long): Flow<List<DayCompletion>> =
         habitEntryDao.observeDailyCompletionInRange(from, to)
 
+    fun observeHabitDailyCompletion(habitId: Long, from: Long, to: Long): Flow<List<DayCompletion>> =
+        habitEntryDao.observeHabitDailyCompletion(habitId, from, to)
+
     /**
      * Множество «закрытых» (по серии) дней одним запросом — для серии и маскота
      * виджета (без подписки на Flow). День закрыт, если выполнены все streak-слоты.
@@ -232,6 +235,9 @@ class ZaryadRepository(
 
     fun observeDailyTotalsInRange(from: Long, to: Long): Flow<List<DayTotal>> =
         studyDao.observeDailyTotalsInRange(from, to)
+
+    fun observeSubjectDailyTotalsInRange(subjectId: Long, from: Long, to: Long): Flow<List<DayTotal>> =
+        studyDao.observeSubjectDailyTotalsInRange(subjectId, from, to)
 
     fun observeStudyTotalAllTime(): Flow<Long> = studyDao.observeTotalAllTime()
 

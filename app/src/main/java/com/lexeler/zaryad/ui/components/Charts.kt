@@ -6,8 +6,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,12 +27,21 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lexeler.zaryad.ui.theme.GlowAlpha
 import com.lexeler.zaryad.ui.theme.TrackAlpha
+import com.lexeler.zaryad.util.RU
+import com.lexeler.zaryad.util.startOfWeek
 import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.format.TextStyle as JTextStyle
 
 data class RingSpec(val progress: Float, val color: Color)
 
@@ -209,5 +222,117 @@ fun WeeklyBars(
                 cornerRadius = radius,
             )
         }
+    }
+}
+
+/**
+ * Год-хитмап в стиле GitHub: колонки — недели (пн сверху), строки — дни недели.
+ * Интенсивность 0..1 раскрашивается ступенями. Горизонтальный скролл, к концу
+ * (сегодня) прокручивается автоматически. Над сеткой — подписи месяцев.
+ *
+ * @param values день (epochDay) → интенсивность 0..1
+ * @param from   первый день диапазона (включительно)
+ * @param to     последний день (обычно сегодня)
+ */
+@Composable
+fun YearHeatmap(
+    values: Map<Long, Float>,
+    from: Long,
+    to: Long,
+    color: Color,
+    modifier: Modifier = Modifier,
+    cell: Dp = 12.dp,
+    gap: Dp = 3.dp,
+    labelColor: Color = Color.White.copy(alpha = 0.55f),
+) {
+    val measurer = rememberTextMeasurer()
+    val gridStart = startOfWeek(LocalDate.ofEpochDay(from)).toEpochDay()
+    val weeks = (((to - gridStart) / 7) + 1).toInt().coerceAtLeast(1)
+    val labelH = 16.dp
+    val totalW = (cell + gap) * weeks
+    val totalH = labelH + (cell + gap) * 7
+
+    val scroll = rememberScrollState()
+    LaunchedEffect(weeks) { scroll.scrollTo(scroll.maxValue) }
+
+    val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
+
+    Box(modifier = modifier.horizontalScroll(scroll)) {
+        Canvas(modifier = Modifier.width(totalW).height(totalH)) {
+            val cellPx = cell.toPx()
+            val gapPx = gap.toPx()
+            val step = cellPx + gapPx
+            val labelHPx = labelH.toPx()
+            val r = CornerRadius(cellPx * 0.25f, cellPx * 0.25f)
+            val track = color.copy(alpha = 0.07f)
+
+            var lastMonth = -1
+            for (w in 0 until weeks) {
+                for (row in 0 until 7) {
+                    val day = gridStart + w * 7L + row
+                    if (day < from || day > to) continue
+                    val x = w * step
+                    val y = labelHPx + row * step
+                    val intensity = values[day] ?: 0f
+                    val fill = if (intensity <= 0f) track else {
+                        val level = when {
+                            intensity >= 1f -> 1f
+                            intensity >= 0.66f -> 0.78f
+                            intensity >= 0.33f -> 0.5f
+                            else -> 0.28f
+                        }
+                        color.copy(alpha = level)
+                    }
+                    drawRoundRect(
+                        color = fill,
+                        topLeft = Offset(x, y),
+                        size = Size(cellPx, cellPx),
+                        cornerRadius = r,
+                    )
+                }
+                // Подпись месяца над первой неделей нового месяца.
+                val firstDay = LocalDate.ofEpochDay(gridStart + w * 7L)
+                if (firstDay.monthValue != lastMonth) {
+                    lastMonth = firstDay.monthValue
+                    val name = firstDay.month.getDisplayName(JTextStyle.SHORT, RU)
+                    drawText(
+                        textMeasurer = measurer,
+                        text = name,
+                        topLeft = Offset(w * step, 0f),
+                        style = labelStyle,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Спарклайн: тонкая линия тренда по списку значений (без осей). */
+@Composable
+fun Sparkline(
+    values: List<Float>,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val anim by animateFloatAsState(
+        targetValue = if (values.isNotEmpty()) 1f else 0f,
+        animationSpec = tween(700),
+        label = "spark",
+    )
+    Canvas(modifier = modifier) {
+        if (values.size < 2) return@Canvas
+        val maxV = (values.maxOrNull() ?: 0f).coerceAtLeast(1f)
+        val stepX = size.width / (values.size - 1)
+        val path = androidx.compose.ui.graphics.Path()
+        values.forEachIndexed { i, v ->
+            val x = stepX * i
+            val y = size.height - size.height * (v / maxV).coerceIn(0f, 1f) * anim
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }

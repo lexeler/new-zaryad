@@ -48,6 +48,9 @@ fun monthTitle(ym: YearMonth): String {
 fun weekdayShort(date: LocalDate): String =
     date.dayOfWeek.getDisplayName(TextStyle.SHORT, RU)
 
+fun weekdayShort(day: java.time.DayOfWeek): String =
+    day.getDisplayName(TextStyle.SHORT, RU)
+
 /** Понедельник недели, содержащей дату (RU неделя начинается с пн). */
 fun startOfWeek(date: LocalDate): LocalDate =
     date.minusDays(((date.dayOfWeek.value + 6) % 7).toLong())

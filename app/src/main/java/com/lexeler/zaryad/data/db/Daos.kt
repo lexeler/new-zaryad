@@ -124,6 +124,17 @@ interface HabitEntryDao {
     )
     fun observeDailyCompletionInRange(from: Long, to: Long): Flow<List<DayCompletion>>
 
+    /** Год-хитмап и deep-dive одной привычки: выполненные слоты по дням за диапазон. */
+    @Query(
+        """
+        SELECT epochDay AS epochDay, COUNT(*) AS completedSlots
+        FROM habit_entry
+        WHERE habitId = :habitId AND epochDay BETWEEN :from AND :to
+        GROUP BY epochDay ORDER BY epochDay
+        """
+    )
+    fun observeHabitDailyCompletion(habitId: Long, from: Long, to: Long): Flow<List<DayCompletion>>
+
     // --- Запись ---
 
     @Upsert
@@ -208,6 +219,14 @@ interface StudyDao {
             "WHERE epochDay BETWEEN :from AND :to GROUP BY epochDay ORDER BY epochDay"
     )
     fun observeDailyTotalsInRange(from: Long, to: Long): Flow<List<DayTotal>>
+
+    /** Deep-dive предмета: секунды по дням за диапазон (хитмап, лучшие дни, месяцы). */
+    @Query(
+        "SELECT epochDay, SUM(durationSec) AS totalSec FROM study_session " +
+            "WHERE subjectId = :subjectId AND epochDay BETWEEN :from AND :to " +
+            "GROUP BY epochDay ORDER BY epochDay"
+    )
+    fun observeSubjectDailyTotalsInRange(subjectId: Long, from: Long, to: Long): Flow<List<DayTotal>>
 
     @Query("SELECT COALESCE(SUM(durationSec), 0) FROM study_session")
     fun observeTotalAllTime(): Flow<Long>

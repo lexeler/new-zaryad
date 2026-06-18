@@ -6,6 +6,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lexeler.zaryad.Graph
+import com.lexeler.zaryad.data.db.DayCompletion
 import com.lexeler.zaryad.data.db.DayEntity
 import com.lexeler.zaryad.data.db.DayTotal
 import com.lexeler.zaryad.data.db.HabitEntity
@@ -251,6 +252,29 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
 
     fun studyInMonth(ym: YearMonth): Flow<List<DayTotal>> =
         repo.observeDailyTotalsInRange(ym.atDay(1).toEpochDay(), ym.atEndOfMonth().toEpochDay())
+
+    // --- Год-хитмап и deep-dive ---
+
+    /** Длина окна хитмапа: ~52 недели до сегодня включительно. */
+    val yearSpanDays: Long = 363
+
+    /** Учёба по дням за год — для хитмапа активности учёбы. */
+    val yearStudyDaily: StateFlow<List<DayTotal>> =
+        _today.flatMapLatest { repo.observeDailyTotalsInRange(it - yearSpanDays, it) }
+            .stateIn(viewModelScope, started, emptyList())
+
+    /** Выполненные слоты всех привычек по дням за год — для общего хитмапа привычек. */
+    val yearHabitCompletion: StateFlow<List<DayCompletion>> =
+        _today.flatMapLatest { repo.observeDailyCompletionInRange(it - yearSpanDays, it) }
+            .stateIn(viewModelScope, started, emptyList())
+
+    /** Deep-dive привычки: её выполненные слоты по дням за год. */
+    fun habitYearCompletion(habitId: Long): Flow<List<DayCompletion>> =
+        _today.flatMapLatest { repo.observeHabitDailyCompletion(habitId, it - yearSpanDays, it) }
+
+    /** Deep-dive предмета: его секунды по дням за год. */
+    fun subjectYearDaily(subjectId: Long): Flow<List<DayTotal>> =
+        _today.flatMapLatest { repo.observeSubjectDailyTotalsInRange(subjectId, it - yearSpanDays, it) }
 
     // --- Действия: привычки ---
 
