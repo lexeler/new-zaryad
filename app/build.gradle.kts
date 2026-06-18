@@ -76,4 +76,8 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
 
     implementation(libs.konfetti.compose)
+
+    // Юнит-тесты чистой логики (домен + бэкап). org.json — настоящая реализация на JVM.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
