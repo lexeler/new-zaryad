@@ -1,7 +1,10 @@
 package com.lexeler.zaryad.ui.screens
 
 import android.app.TimePickerDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -39,6 +43,7 @@ import com.lexeler.zaryad.ui.ZaryadViewModel
 import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.components.ZaryadCard
 import com.lexeler.zaryad.ui.theme.Accent
+import com.lexeler.zaryad.ui.theme.AccentThemes
 
 @Composable
 fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -61,6 +66,40 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
                 }
             }
             Text("Настройки", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+        }
+
+        // Оформление
+        SectionTitle("Оформление")
+        ZaryadCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Акцент", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    AccentThemes.forEach { theme ->
+                        val selected = theme.key == settings.accentKey
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(theme.primary)
+                                .border(
+                                    BorderStroke(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onBackground),
+                                    CircleShape,
+                                )
+                                .clickable { vm.updateSettings { it.copy(accentKey = theme.key) } },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Text("✓", color = Color(0xFF0B0E13), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    AccentThemes.firstOrNull { it.key == settings.accentKey }?.name ?: "Заряд",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // Напоминания

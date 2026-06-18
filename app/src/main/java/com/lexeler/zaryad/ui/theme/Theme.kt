@@ -19,11 +19,41 @@ val SurfaceHigh = Color(0xFF1E2530)
 val TextPrimary = Color(0xFFF2F5F7)
 val TextSecondary = Color(0xFF9AA4B2)
 
-private val ZaryadColors = darkColorScheme(
-    primary = Accent,
+// Альфа-токены для анимаций (см. DESIGN.md).
+const val GlowAlpha = 0.18f   // свечение за полностью закрытым кольцом
+const val TrackAlpha = 0.10f  // незаполненная дорожка кольца
+const val PulseAlpha = 0.06f  // пульс активного таймера
+
+/**
+ * Акцентная тема. Меняет только три токена (primary / primaryContainer / акцент),
+ * остальная тёмная база остаётся прежней.
+ */
+data class AccentTheme(
+    val key: String,
+    val name: String,
+    val primary: Color,
+    val dim: Color,
+)
+
+val AccentThemes: List<AccentTheme> = listOf(
+    AccentTheme("lime", "Заряд", Color(0xFFB5FF3A), Color(0xFF2A3318)),
+    AccentTheme("electric", "Электро", Color(0xFF38BEFF), Color(0xFF0A1E2A)),
+    AccentTheme("plasma", "Плазма", Color(0xFFB448F7), Color(0xFF200A2E)),
+    AccentTheme("solar", "Солнце", Color(0xFFFF8A20), Color(0xFF2A1500)),
+    AccentTheme("pulse", "Пульс", Color(0xFFFF3A5E), Color(0xFF2A0012)),
+)
+
+val DefaultAccent: AccentTheme = AccentThemes[0]
+
+/** Тема по ключу из настроек; неизвестный ключ → тема по умолчанию (Lime). */
+fun accentForKey(key: String?): AccentTheme =
+    AccentThemes.firstOrNull { it.key == key } ?: DefaultAccent
+
+private fun colorSchemeFor(accent: AccentTheme) = darkColorScheme(
+    primary = accent.primary,
     onPrimary = Color(0xFF071400),
-    primaryContainer = AccentDim,
-    onPrimaryContainer = Accent,
+    primaryContainer = accent.dim,
+    onPrimaryContainer = accent.primary,
     secondary = RingStudy,
     onSecondary = Color(0xFF00211A),
     tertiary = RingTeeth,
@@ -42,9 +72,12 @@ private val ZaryadColors = darkColorScheme(
 )
 
 @Composable
-fun ZaryadTheme(content: @Composable () -> Unit) {
+fun ZaryadTheme(
+    accent: AccentTheme = DefaultAccent,
+    content: @Composable () -> Unit,
+) {
     MaterialTheme(
-        colorScheme = ZaryadColors,
+        colorScheme = colorSchemeFor(accent),
         typography = ZaryadTypography,
         content = content,
     )

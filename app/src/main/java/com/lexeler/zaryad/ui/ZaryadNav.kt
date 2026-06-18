@@ -6,6 +6,14 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -105,17 +113,34 @@ fun ZaryadRoot(vm: ZaryadViewModel) {
         when {
             showSettings -> SettingsScreen(vm, onBack = { showSettings = false }, modifier = content)
             showHabits -> HabitsScreen(vm, onBack = { showHabits = false }, modifier = content)
-            else -> when (tab) {
-                Tab.TODAY -> TodayScreen(
-                    vm,
-                    onOpenSettings = { showSettings = true },
-                    onOpenStudy = { tabIndex = Tab.STUDY.ordinal },
-                    onOpenHabits = { showHabits = true },
-                    modifier = content,
-                )
-                Tab.STUDY -> StudyScreen(vm, modifier = content)
-                Tab.CALENDAR -> CalendarScreen(vm, modifier = content)
-                Tab.STATS -> StatsScreen(vm, modifier = content)
+            else -> AnimatedContent(
+                targetState = tabIndex,
+                transitionSpec = {
+                    // Лёгкий направленный слайд (1/4 ширины) + затухание — глубина без мельтешения.
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(
+                        initialOffsetX = { it * dir / 4 },
+                        animationSpec = tween(300, easing = FastOutSlowInEasing),
+                    ) + fadeIn(tween(300))) togetherWith
+                        (slideOutHorizontally(
+                            targetOffsetX = { -it * dir / 4 },
+                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                        ) + fadeOut(tween(150)))
+                },
+                label = "tabContent",
+            ) { index ->
+                when (tabs[index]) {
+                    Tab.TODAY -> TodayScreen(
+                        vm,
+                        onOpenSettings = { showSettings = true },
+                        onOpenStudy = { tabIndex = Tab.STUDY.ordinal },
+                        onOpenHabits = { showHabits = true },
+                        modifier = content,
+                    )
+                    Tab.STUDY -> StudyScreen(vm, modifier = content)
+                    Tab.CALENDAR -> CalendarScreen(vm, modifier = content)
+                    Tab.STATS -> StatsScreen(vm, modifier = content)
+                }
             }
         }
     }

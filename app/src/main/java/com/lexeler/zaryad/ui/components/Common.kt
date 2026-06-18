@@ -1,6 +1,21 @@
 package com.lexeler.zaryad.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,17 +24,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 @Composable
 fun ZaryadCard(
@@ -46,7 +78,47 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Кнопка-привычка: тёмная пилюля, при выполнении — подсветка акцентным цветом. */
+/** Число с плавным count-up (animateIntAsState). Для стрика, счётчиков, минут. */
+@Composable
+fun AnimatedCounter(
+    value: Int,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.headlineMedium,
+    color: Color = MaterialTheme.colorScheme.onBackground,
+) {
+    val animated by animateIntAsState(
+        targetValue = value,
+        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        label = "counter",
+    )
+    Text(text = "$animated", style = style, color = color, modifier = modifier)
+}
+
+/** Появление элемента списка со сдвигом снизу и затуханием; задержка index × 60мс. */
+@Composable
+fun StaggeredItem(
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(index * 60L)
+        visible = true
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(
+            initialOffsetY = { it / 3 },
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+        ) + fadeIn(animationSpec = tween(280)),
+        modifier = modifier,
+    ) {
+        content()
+    }
+}
+
+/** Кнопка-привычка: тёмная пилюля, при выполнении — подсветка акцентом, scale-pop и хаптик. */
 @Composable
 fun HabitButton(
     label: String,
@@ -55,43 +127,99 @@ fun HabitButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (checked) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
-    val border = if (checked) accent else MaterialTheme.colorScheme.outline
-    val fg = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    // При нажатии «схлопывается», на отпускании пружинит обратно.
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
+        label = "habitScale",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (checked) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(200), label = "habitBg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (checked) accent else MaterialTheme.colorScheme.outline,
+        animationSpec = tween(200), label = "habitBorder",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(200), label = "habitFg",
+    )
+
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic.performHapticFeedback(
+                if (!checked) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+            )
+            onClick()
+        },
         shape = RoundedCornerShape(20.dp),
         color = bg,
         border = BorderStroke(1.5.dp, border),
-        modifier = modifier,
+        interactionSource = interactionSource,
+        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = if (checked) accent else Color.Transparent,
-                border = if (checked) null else BorderStroke(1.5.dp, fg),
-                modifier = Modifier.size(22.dp),
-            ) {
-                if (checked) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(
-                            text = "✓",
-                            color = MaterialTheme.colorScheme.background,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                        )
-                    }
+            AnimatedCheckmark(checked = checked, accent = accent, fg = fg)
+            Text(text = label, style = MaterialTheme.typography.labelLarge, color = fg)
+        }
+    }
+}
+
+/** Кружок-галочка: при отметке акцент заливается, галочка «прорисовывается». */
+@Composable
+private fun AnimatedCheckmark(checked: Boolean, accent: Color, fg: Color) {
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "check",
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (checked) accent else Color.Transparent,
+        animationSpec = tween(150), label = "checkBg",
+    )
+    val onAccent = MaterialTheme.colorScheme.background
+    Box(
+        Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .then(
+                if (checked) Modifier
+                else Modifier.border(BorderStroke(1.5.dp, fg), CircleShape),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (progress > 0f) {
+            Canvas(Modifier.size(12.dp)) {
+                val w = size.width
+                val h = size.height
+                val path = Path().apply {
+                    moveTo(w * 0.1f, h * 0.52f)
+                    lineTo(w * 0.4f, h * 0.8f)
+                    lineTo(w * 0.92f, h * 0.2f)
                 }
+                drawPath(
+                    path = path,
+                    color = onAccent,
+                    style = Stroke(
+                        width = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(progress * 100f, 100f), 0f,
+                        ),
+                    ),
+                )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = fg,
-            )
         }
     }
 }
@@ -108,8 +236,15 @@ fun CounterRow(
     modifier: Modifier = Modifier,
 ) {
     val reached = target > 0 && count >= target
-    val bg = if (reached) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface
-    val border = if (reached) accent else MaterialTheme.colorScheme.outline
+    val bg by animateColorAsState(
+        targetValue = if (reached) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(200), label = "counterBg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (reached) accent else MaterialTheme.colorScheme.outline,
+        animationSpec = tween(200), label = "counterBorder",
+    )
+    val numberColor = if (reached) accent else MaterialTheme.colorScheme.onBackground
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = bg,
@@ -132,11 +267,10 @@ fun CounterRow(
             ) {
                 CounterButton("−", accent, onDecrement)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "$count",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (reached) accent else MaterialTheme.colorScheme.onBackground,
+                    AnimatedCounter(
+                        value = count,
+                        style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                        color = numberColor,
                     )
                     Text(
                         text = "из $target",
@@ -152,8 +286,12 @@ fun CounterRow(
 
 @Composable
 private fun CounterButton(symbol: String, accent: Color, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         shape = RoundedCornerShape(50),
         color = accent.copy(alpha = 0.18f),
         modifier = Modifier.size(40.dp),

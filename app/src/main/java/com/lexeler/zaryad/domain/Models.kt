@@ -2,6 +2,35 @@ package com.lexeler.zaryad.domain
 
 import com.lexeler.zaryad.data.db.HabitType
 
+// --- Маскот «Заряд» ---
+
+/** Настроение маскота. Отражает серию, закрытие дня и пропуски — без укора. */
+enum class MascotMood { CHARGED, GOOD, IDLE, SLIPPING, DRAINED, CELEBRATING }
+
+/**
+ * Настроение по состоянию: закрытый день — праздник, длинная серия — заряжен,
+ * пропуски — мягкое «подсел», без вины.
+ */
+fun moodForState(streak: Int, allRingsClosed: Boolean, daysMissed: Int): MascotMood = when {
+    allRingsClosed -> MascotMood.CELEBRATING
+    streak >= 7 -> MascotMood.CHARGED
+    streak >= 1 -> MascotMood.GOOD
+    daysMissed >= 2 -> MascotMood.DRAINED
+    daysMissed == 1 -> MascotMood.SLIPPING
+    else -> MascotMood.IDLE
+}
+
+/**
+ * Сколько дней подряд пропущено к сегодняшнему дню (без укора).
+ * 0 — если последний закрытый день сегодня/вчера или истории ещё нет.
+ */
+fun daysMissed(completeDays: Set<Long>, today: Long): Int {
+    if (completeDays.isEmpty()) return 0
+    val lastComplete = completeDays.max()
+    if (lastComplete >= today - 1) return 0
+    return (today - 1 - lastComplete).toInt().coerceIn(0, 60)
+}
+
 // --- Привычки ---
 
 /**

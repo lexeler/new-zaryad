@@ -14,3 +14,18 @@ val ZaryadTypography = Typography(
     labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
     labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 0.5.sp),
 )
+
+// Крупные моноширинные стили для цифр. tnum — цифры не «дёргаются» при анимации.
+// Material3 Typography не даёт свободных слотов, поэтому держим их отдельными константами.
+val DisplayTimer = TextStyle(
+    fontWeight = FontWeight.Bold,
+    fontSize = 64.sp,
+    letterSpacing = (-2).sp,
+    fontFeatureSettings = "tnum",
+)
+val NumberXL = TextStyle(
+    fontWeight = FontWeight.Bold,
+    fontSize = 44.sp,
+    letterSpacing = (-1).sp,
+    fontFeatureSettings = "tnum",
+)

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,9 @@ import com.lexeler.zaryad.ui.components.RingSpec
 import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.components.StudyDonut
 import com.lexeler.zaryad.ui.components.ZaryadCard
+import com.lexeler.zaryad.ui.components.hapticClick
+import com.lexeler.zaryad.ui.components.hapticHeavy
+import com.lexeler.zaryad.ui.components.hapticTick
 import com.lexeler.zaryad.ui.theme.Sad
 import com.lexeler.zaryad.util.formatDuration
 import com.lexeler.zaryad.util.formatStopwatch
@@ -212,6 +216,7 @@ private fun IdleSelector(
     onSelect: (Int) -> Unit,
     onAdd: () -> Unit,
 ) {
+    val view = LocalView.current
     Text(
         "Выбери предмет, чтобы начать",
         style = MaterialTheme.typography.bodyMedium,
@@ -222,7 +227,7 @@ private fun IdleSelector(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         subjects.forEachIndexed { i, (name, color) ->
-            SubjectChip(name, color) { onSelect(i) }
+            SubjectChip(name, color) { view.hapticTick(); onSelect(i) }
         }
         AddChip(onAdd)
     }
@@ -231,6 +236,7 @@ private fun IdleSelector(
 /** CONFIRM: предмет выбран, явная кнопка «Старт» + «Отмена». */
 @Composable
 private fun ConfirmView(timer: TimerUi, onStart: () -> Unit, onCancel: () -> Unit) {
+    val view = LocalView.current
     val color = Color(timer.color)
     Box(Modifier.size(12.dp).clip(RoundedCornerShape(50)).background(color))
     Text(
@@ -255,7 +261,7 @@ private fun ConfirmView(timer: TimerUi, onStart: () -> Unit, onCancel: () -> Uni
             Text("Отмена", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Button(
-            onClick = onStart,
+            onClick = { view.hapticClick(); onStart() },
             modifier = Modifier.weight(1f),
             colors = ButtonDefaults.buttonColors(
                 containerColor = color,
@@ -281,6 +287,7 @@ private fun FocusView(
     onResume: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val view = LocalView.current
     val color = Color(timer.color)
     val progress = (elapsed.toFloat() / targetSec).coerceIn(0f, 1f)
 
@@ -320,7 +327,7 @@ private fun FocusView(
     ) {
         if (paused) {
             Button(
-                onClick = onResume,
+                onClick = { view.hapticClick(); onResume() },
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = color,
@@ -331,7 +338,7 @@ private fun FocusView(
             }
         } else {
             OutlinedButton(
-                onClick = onPause,
+                onClick = { view.hapticTick(); onPause() },
                 modifier = Modifier.weight(1f),
                 border = BorderStroke(1.5.dp, color.copy(alpha = 0.6f)),
             ) {
@@ -339,7 +346,7 @@ private fun FocusView(
             }
         }
         Button(
-            onClick = onStop,
+            onClick = { view.hapticHeavy(); onStop() },
             modifier = Modifier.weight(1f),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Sad,

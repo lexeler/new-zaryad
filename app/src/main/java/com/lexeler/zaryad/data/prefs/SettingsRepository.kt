@@ -26,6 +26,8 @@ data class Settings(
     val pomodoroEnabled: Boolean = false,
     val pomodoroFocusMin: Int = 25,
     val pomodoroBreakMin: Int = 5,
+    val accentKey: String = "lime",
+    val celebratedEpochDay: Long = -1L,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -46,6 +48,8 @@ class SettingsRepository(private val context: Context) {
         private val POMODORO_ON = booleanPreferencesKey("pomodoro_enabled")
         private val POMODORO_FOCUS = intPreferencesKey("pomodoro_focus_min")
         private val POMODORO_BREAK = intPreferencesKey("pomodoro_break_min")
+        private val ACCENT_KEY = stringPreferencesKey("accent_key")
+        private val CELEBRATED_DAY = longPreferencesKey("celebrated_epoch_day")
         private val TIMER_START = longPreferencesKey("timer_start_millis")
         private val TIMER_SUBJECT = longPreferencesKey("timer_subject_id")
         private val TIMER_PAUSED_ELAPSED_SEC = longPreferencesKey("timer_paused_elapsed_sec")
@@ -63,6 +67,8 @@ class SettingsRepository(private val context: Context) {
         pomodoroEnabled = p[POMODORO_ON] ?: false,
         pomodoroFocusMin = p[POMODORO_FOCUS] ?: 25,
         pomodoroBreakMin = p[POMODORO_BREAK] ?: 5,
+        accentKey = p[ACCENT_KEY] ?: "lime",
+        celebratedEpochDay = p[CELEBRATED_DAY] ?: -1L,
     )
 
     val settings: Flow<Settings> = context.dataStore.data.map { map(it) }
@@ -82,6 +88,8 @@ class SettingsRepository(private val context: Context) {
             p[POMODORO_ON] = next.pomodoroEnabled
             p[POMODORO_FOCUS] = next.pomodoroFocusMin
             p[POMODORO_BREAK] = next.pomodoroBreakMin
+            p[ACCENT_KEY] = next.accentKey
+            p[CELEBRATED_DAY] = next.celebratedEpochDay
         }
     }
 

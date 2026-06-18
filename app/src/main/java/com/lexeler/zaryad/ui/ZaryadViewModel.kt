@@ -16,8 +16,11 @@ import com.lexeler.zaryad.data.db.SubjectEntity
 import com.lexeler.zaryad.data.db.SubjectTotal
 import com.lexeler.zaryad.data.prefs.Settings
 import com.lexeler.zaryad.data.prefs.SettingsRepository
+import com.lexeler.zaryad.domain.MascotMood
 import com.lexeler.zaryad.domain.bestStreak
 import com.lexeler.zaryad.domain.currentStreak
+import com.lexeler.zaryad.domain.daysMissed
+import com.lexeler.zaryad.domain.moodForState
 import com.lexeler.zaryad.reminder.ReminderScheduler
 import com.lexeler.zaryad.timer.StudyTimerService
 import com.lexeler.zaryad.util.todayEpochDay
@@ -145,6 +148,42 @@ class ZaryadViewModel(app: Application) : AndroidViewModel(app) {
                 StreakInfo(currentStreak(complete, today), bestStreak(complete))
             }
         }.stateIn(viewModelScope, started, StreakInfo(0, 0))
+
+    // --- Кольца дня и маскот ---
+
+    /** Все сегодняшние кольца (до двух BOOLEAN-привычек + учёба) закрыты. */
+    val allRingsClosedToday: StateFlow<Boolean> =
+        combine(habits, todayEntries, todayStudySeconds, settings) { habits, entries, studySec, s ->
+            val ringHabits = habits.filter { it.type == HabitType.BOOLEAN.name }.take(2)
+            val goalSec = (s.dailyStudyGoalMin * 60).coerceAtLeast(1)
+            val boolDone = ringHabits.all { h ->
+                entries.count { it.habitId == h.id } >= h.slotsPerDay.coerceAtLeast(1)
+            }
+            val studyDone = studySec.toFloat() / goalSec >= 1f
+            ringHabits.isNotEmpty() && boolDone && studyDone
+        }.stateIn(viewModelScope, started, false)
+
+    /** Настроение маскота из серии, закрытия дня и пропусков. */
+    val mascotMood: StateFlow<MascotMood> =
+        combine(
+            streak,
+            allRingsClosedToday,
+            streakCountsByDay,
+            expectedStreakSlots,
+            _today,
+        ) { streak, allClosed, counts, expected, today ->
+            val completeDays = if (expected > 0) {
+                counts.filterValues { it >= expected }.keys
+            } else {
+                emptySet()
+            }
+            moodForState(streak.current, allClosed, daysMissed(completeDays, today))
+        }.stateIn(viewModelScope, started, MascotMood.IDLE)
+
+    /** Фиксируем, что празднование за этот день уже показано (одно за день, переживает рестарт). */
+    fun markDayCelebrated(epochDay: Long) {
+        viewModelScope.launch { settingsRepo.update { it.copy(celebratedEpochDay = epochDay) } }
+    }
 
     // --- Таймер ---
 
