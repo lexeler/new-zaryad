@@ -42,6 +42,10 @@ import com.lexeler.zaryad.ui.ZaryadViewModel
 import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.components.ZaryadCard
 import com.lexeler.zaryad.ui.theme.Accent
+import com.lexeler.zaryad.ui.theme.CardStroke
+import com.lexeler.zaryad.ui.theme.GhostButton
+import com.lexeler.zaryad.ui.theme.PrimaryButton
+import com.lexeler.zaryad.ui.theme.accentSoftGradient
 
 private const val EVERY_DAY = 127
 
@@ -108,6 +112,7 @@ fun HabitsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier = M
                 onClick = { openEdit(h) },
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, CardStroke),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -128,20 +133,14 @@ fun HabitsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier = M
             }
         }
 
-        Surface(
+        GhostButton(
+            text = "+ Новая привычка",
             onClick = { openCreate() },
-            shape = RoundedCornerShape(18.dp),
-            color = Accent.copy(alpha = 0.16f),
+            accent = MaterialTheme.colorScheme.primary,
+            borderColor = MaterialTheme.colorScheme.primary,
+            fill = true,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                "+ Новая привычка",
-                color = Accent,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
+        )
 
         Text(
             "Изменение состава привычек может повлиять на историческую серию.",
@@ -287,18 +286,25 @@ private fun HabitEditor(
         if (!everyDay) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val labels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+                val primary = MaterialTheme.colorScheme.primary
                 labels.forEachIndexed { i, lbl ->
                     val bit = 1 shl i
                     val on = mask and bit != 0
                     Surface(
                         onClick = { mask = mask xor bit },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (on) Accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
-                        border = if (on) BorderStroke(1.5.dp, Accent) else null,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) primary else CardStroke),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (on) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (on) Modifier.background(accentSoftGradient(primary)) else Modifier)
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (on) primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -354,57 +360,49 @@ private fun HabitEditor(
             }
         }
 
-        Surface(
+        PrimaryButton(
+            text = "Сохранить",
             onClick = {
                 val effectiveMask = if (everyDay) EVERY_DAY else mask.coerceAtLeast(1)
                 onSave(name, emoji, color, type, slots, target, effectiveMask, streakWeight, reminderOn, reminderHour, reminderMinute)
             },
-            shape = RoundedCornerShape(18.dp),
-            color = if (name.isBlank()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary,
+            enabled = name.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                "Сохранить",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (name.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.background,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
+        )
 
         if (onArchive != null) {
-            Surface(
+            GhostButton(
+                text = "Удалить привычку",
                 onClick = onArchive,
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
+                accent = MaterialTheme.colorScheme.error,
+                borderColor = CardStroke,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    "Удалить привычку",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
+            )
         }
     }
 }
 
 @Composable
 private fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) Accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
-        border = if (selected) BorderStroke(1.5.dp, Accent) else null,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) primary else CardStroke),
         modifier = modifier,
     ) {
-        Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(if (selected) Modifier.background(accentSoftGradient(primary)) else Modifier)
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

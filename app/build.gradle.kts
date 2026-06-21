@@ -9,7 +9,9 @@ plugins {
 
 android {
     namespace = "com.lexeler.zaryad"
-    compileSdk = 35
+    // compileSdk 36 — требуется транзитивным androidx.activity (через Haze). targetSdk оставляем 35
+    // (компиляция против новых API без смены рантайм-поведения). Платформа android-36 уже установлена.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.lexeler.zaryad"
@@ -26,6 +28,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Подписываем релиз debug-ключом, чтобы APK можно было поставить сайдлоадом.
+            // Главное — релиз НЕ debuggable, поэтому Compose работает заметно плавнее debug-сборки.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -76,6 +81,9 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
 
     implementation(libs.konfetti.compose)
+
+    // Haze — настоящее размытие фона («жидкое стекло»): плавающая навигация и карточки.
+    implementation("dev.chrisbanes.haze:haze:1.7.2")
 
     // Юнит-тесты чистой логики (домен + бэкап). org.json — настоящая реализация на JVM.
     testImplementation("junit:junit:4.13.2")

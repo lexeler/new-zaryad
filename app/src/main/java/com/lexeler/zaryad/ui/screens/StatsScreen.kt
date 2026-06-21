@@ -43,11 +43,13 @@ import com.lexeler.zaryad.domain.bestStreak
 import com.lexeler.zaryad.domain.currentStreak
 import com.lexeler.zaryad.domain.habitInsights
 import com.lexeler.zaryad.domain.habitWeekdayRates
+import com.lexeler.zaryad.domain.MascotMood
 import com.lexeler.zaryad.domain.studyInsights
 import com.lexeler.zaryad.domain.weekdayAverages
 import com.lexeler.zaryad.ui.ZaryadViewModel
 import com.lexeler.zaryad.ui.components.BarSpec
 import com.lexeler.zaryad.ui.components.DonutSlice
+import com.lexeler.zaryad.ui.components.EmptyStateMascot
 import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.components.Sparkline
 import com.lexeler.zaryad.ui.components.StudyDonut
@@ -122,7 +124,7 @@ fun StatsScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 20.dp, bottom = 28.dp),
+                .padding(top = 20.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text("Статистика", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
@@ -150,7 +152,12 @@ fun StatsScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
             ZaryadCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (studyYearSec.isEmpty()) {
-                        Text("Здесь появится карта занятий за год", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        EmptyStateMascot(
+                            title = "Пока пусто",
+                            subtitle = "Здесь появится карта занятий за год",
+                            mood = MascotMood.IDLE,
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        )
                     } else {
                         YearHeatmap(values = studyYearIntensity, from = from, to = today, color = RingStudy, modifier = Modifier.fillMaxWidth())
                     }
@@ -162,7 +169,12 @@ fun StatsScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
             ZaryadCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
                     if (yearHabits.isEmpty()) {
-                        Text("Здесь появится карта привычек за год", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        EmptyStateMascot(
+                            title = "Пока пусто",
+                            subtitle = "Здесь появится карта привычек за год",
+                            mood = MascotMood.IDLE,
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        )
                     } else {
                         YearHeatmap(values = habitYearIntensity, from = from, to = today, color = Accent, modifier = Modifier.fillMaxWidth())
                     }

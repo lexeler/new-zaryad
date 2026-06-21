@@ -55,6 +55,7 @@ import com.lexeler.zaryad.ui.components.StreakChip
 import com.lexeler.zaryad.ui.components.ZaryadCard
 import com.lexeler.zaryad.ui.components.hapticConfirm
 import com.lexeler.zaryad.ui.components.hapticTick
+import com.lexeler.zaryad.ui.theme.GhostButton
 import com.lexeler.zaryad.ui.theme.NumberXL
 import com.lexeler.zaryad.ui.theme.RingStudy
 import com.lexeler.zaryad.util.RU
@@ -120,7 +121,7 @@ fun TodayScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 20.dp, bottom = 28.dp),
+                .padding(top = 20.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             // Шапка
@@ -267,20 +268,14 @@ fun TodayScreen(
             }
 
             // Управление привычками
-            Surface(
+            GhostButton(
+                text = "+ Привычка",
                 onClick = onOpenHabits,
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                accent = MaterialTheme.colorScheme.primary,
+                borderColor = MaterialTheme.colorScheme.primary,
+                fill = true,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    "+ Привычка",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
+            )
         }
 
         if (showCelebration) {

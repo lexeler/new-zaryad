@@ -39,7 +39,6 @@ import com.lexeler.zaryad.ui.theme.GlowAlpha
 import com.lexeler.zaryad.ui.theme.TrackAlpha
 import com.lexeler.zaryad.util.RU
 import com.lexeler.zaryad.util.startOfWeek
-import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.TextStyle as JTextStyle
 
@@ -69,27 +68,13 @@ fun ActivityRings(
         val target = spec.progress.coerceIn(0f, 1f)
         LaunchedEffect(target) {
             val from = animatables[i].value
-            if (from < 0.5f && target >= 0.5f) {
-                // Двухфазный рывок: до половины, щелчок, затем до цели.
-                animatables[i].animateTo(
-                    0.5f,
-                    spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMedium),
-                )
-                milestone?.invoke(i, 0.5f)
-                delay(80)
-                animatables[i].animateTo(
-                    target,
-                    spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
-                )
-            } else {
-                animatables[i].animateTo(
-                    target,
-                    spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow),
-                )
-            }
-            if (target >= 1f && prevTargets[i] < 1f) {
-                milestone?.invoke(i, 1f)
-            }
+            if (from < 0.5f && target >= 0.5f) milestone?.invoke(i, 0.5f)
+            // Одна плавная пружина без рывков — спокойное «жидкое» заполнение.
+            animatables[i].animateTo(
+                target,
+                spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow),
+            )
+            if (target >= 1f && prevTargets[i] < 1f) milestone?.invoke(i, 1f)
             prevTargets[i] = target
         }
     }
@@ -105,8 +90,9 @@ fun ActivityRings(
             val arcSize = Size(diameter, diameter)
             val progress = animatables[index].value
 
+            // Дорожка тонирована цветом кольца — даже пустой круг «живой», не полый.
             drawArc(
-                color = trackColor,
+                color = ring.color.copy(alpha = 0.13f),
                 startAngle = 0f, sweepAngle = 360f, useCenter = false,
                 topLeft = topLeft, size = arcSize,
                 style = Stroke(width = stroke, cap = StrokeCap.Round),

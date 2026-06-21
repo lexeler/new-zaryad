@@ -47,6 +47,9 @@ import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.components.ZaryadCard
 import com.lexeler.zaryad.ui.theme.Accent
 import com.lexeler.zaryad.ui.theme.AccentThemes
+import com.lexeler.zaryad.ui.theme.CardStroke
+import com.lexeler.zaryad.ui.theme.GhostButton
+import com.lexeler.zaryad.ui.theme.PrimaryButton
 
 @Composable
 fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -133,7 +136,7 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
                     Switch(
                         checked = settings.remindersEnabled,
                         onCheckedChange = { on -> vm.updateReminderSettings { it.copy(remindersEnabled = on) } },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = MaterialTheme.colorScheme.background),
+                        colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.background),
                     )
                 }
                 TimeRow("Утром", settings.morningHour, settings.morningMinute, settings.remindersEnabled) { h, m ->
@@ -180,7 +183,7 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
                     Switch(
                         checked = settings.pomodoroEnabled,
                         onCheckedChange = { on -> vm.updateSettings { it.copy(pomodoroEnabled = on) } },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = MaterialTheme.colorScheme.background),
+                        colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.background),
                     )
                 }
                 if (settings.pomodoroEnabled) {
@@ -231,7 +234,7 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
                 Switch(
                     checked = settings.graceEnabled,
                     onCheckedChange = { on -> vm.updateSettings { it.copy(graceEnabled = on) } },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = MaterialTheme.colorScheme.background),
+                    colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.background),
                 )
             }
         }
@@ -245,34 +248,18 @@ fun SettingsScreen(vm: ZaryadViewModel, onBack: () -> Unit, modifier: Modifier =
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(
+                PrimaryButton(
+                    text = "Экспорт данных",
                     onClick = { exportLauncher.launch("zaryad-backup.json") },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        "Экспорт данных",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.background,
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
-                Surface(
+                )
+                GhostButton(
+                    text = "Импорт данных (заменит текущие)",
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    accent = MaterialTheme.colorScheme.onBackground,
+                    borderColor = CardStroke,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        "Импорт данных (заменит текущие)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
+                )
             }
         }
 

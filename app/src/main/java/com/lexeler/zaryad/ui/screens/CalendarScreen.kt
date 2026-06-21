@@ -3,6 +3,7 @@
 package com.lexeler.zaryad.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,8 +46,11 @@ import com.lexeler.zaryad.ui.ZaryadViewModel
 import com.lexeler.zaryad.ui.components.CounterRow
 import com.lexeler.zaryad.ui.components.HabitButton
 import com.lexeler.zaryad.ui.components.SectionTitle
+import com.lexeler.zaryad.ui.theme.CardStroke
+import com.lexeler.zaryad.ui.theme.PrimaryButton
 import com.lexeler.zaryad.ui.theme.RingExercise
 import com.lexeler.zaryad.ui.theme.RingStudy
+import com.lexeler.zaryad.ui.theme.accentSoftGradient
 import com.lexeler.zaryad.util.RU
 import com.lexeler.zaryad.util.formatDuration
 import com.lexeler.zaryad.util.monthTitle
@@ -83,7 +87,7 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            .padding(top = 20.dp, bottom = 28.dp),
+            .padding(top = 20.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +137,8 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
             Text("учёба", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        Surface(
+        PrimaryButton(
+            text = "Скачать PDF за ${monthTitle(month)}",
             onClick = {
                 val pdfDays = (1..len).associateWith { d ->
                     val ed = month.atDay(d).toEpochDay()
@@ -149,18 +154,8 @@ fun CalendarScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
                     ).show()
                 }
             },
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                "Скачать PDF за ${monthTitle(month)}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.background,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-            )
-        }
+        )
     }
 
     selectedDay?.let { ed ->
@@ -192,10 +187,14 @@ private fun DayCell(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = bg,
-        border = if (isToday) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (isToday) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, CardStroke),
         modifier = modifier.aspectRatio(1f),
     ) {
-        Box(Modifier.padding(4.dp)) {
+        Box(
+            Modifier
+                .then(if (isToday) Modifier.background(accentSoftGradient(MaterialTheme.colorScheme.primary)) else Modifier)
+                .padding(4.dp),
+        ) {
             Text("$dayNum", style = MaterialTheme.typography.labelMedium, color = numColor, modifier = Modifier.align(Alignment.TopStart))
             if (studyMin > 0) {
                 Box(Modifier.align(Alignment.BottomCenter).size(width = 16.dp, height = 4.dp).clip(RoundedCornerShape(50)).background(RingStudy))
@@ -214,7 +213,13 @@ private fun LegendSwatch(color: Color, label: String) {
 
 @Composable
 private fun ArrowButton(symbol: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface, modifier = Modifier.size(44.dp)) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, CardStroke),
+        modifier = Modifier.size(44.dp),
+    ) {
         Box(contentAlignment = Alignment.Center) {
             Text(symbol, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         }

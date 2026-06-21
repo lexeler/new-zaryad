@@ -44,8 +44,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lexeler.zaryad.ui.TimerState
 import com.lexeler.zaryad.ui.TimerUi
 import com.lexeler.zaryad.ui.ZaryadViewModel
+import com.lexeler.zaryad.domain.MascotMood
 import com.lexeler.zaryad.ui.components.ActivityRings
 import com.lexeler.zaryad.ui.components.DonutSlice
+import com.lexeler.zaryad.ui.components.EmptyStateMascot
 import com.lexeler.zaryad.ui.components.RingSpec
 import com.lexeler.zaryad.ui.components.SectionTitle
 import com.lexeler.zaryad.ui.components.StudyDonut
@@ -90,7 +92,7 @@ fun StudyScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            .padding(top = 20.dp, bottom = 28.dp),
+            .padding(top = 20.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text(
@@ -171,10 +173,11 @@ fun StudyScreen(vm: ZaryadViewModel, modifier: Modifier = Modifier) {
                     }
                 }
                 if (slices.isEmpty()) {
-                    Text(
-                        "Сегодня ещё не занимался",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    EmptyStateMascot(
+                        title = "Сегодня ещё не занимался",
+                        subtitle = "Выбери предмет и запусти таймер",
+                        mood = MascotMood.IDLE,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

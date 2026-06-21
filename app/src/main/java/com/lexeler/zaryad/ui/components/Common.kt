@@ -49,20 +49,35 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import com.lexeler.zaryad.ui.theme.GlassBorder
+import com.lexeler.zaryad.ui.theme.GlassFill
+import com.lexeler.zaryad.ui.theme.GlassSheen
 
+/**
+ * Стеклянная карточка: полупрозрачная заливка (сквозь неё проступает свет фона),
+ * верхний глянец и блик-кромка — «жидкое стекло».
+ * [color] != null — сплошная заливка вместо стекла (для особых случаев).
+ */
 @Composable
 fun ZaryadCard(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.surface,
+    color: Color? = null,
+    radius: Dp = 26.dp,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = color,
-        modifier = modifier,
+    val shape = RoundedCornerShape(radius)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .then(
+                if (color != null) Modifier.background(color)
+                else Modifier.background(GlassFill),
+            )
+            .background(GlassSheen)
+            .border(BorderStroke(1.dp, GlassBorder), shape),
     ) {
         content()
     }
@@ -94,28 +109,18 @@ fun AnimatedCounter(
     Text(text = "$animated", style = style, color = color, modifier = modifier)
 }
 
-/** Появление элемента списка со сдвигом снизу и затуханием; задержка index × 60мс. */
+/**
+ * Контейнер элемента списка. Раньше проигрывал «лесенку» появления, но она
+ * повторялась при каждом возврате на вкладку и ощущалась как дёрганье — поэтому
+ * теперь просто отрисовывает контент. Сигнатура сохранена ради мест вызова.
+ */
 @Composable
 fun StaggeredItem(
-    index: Int,
+    index: Int = 0,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(index * 60L)
-        visible = true
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically(
-            initialOffsetY = { it / 3 },
-            animationSpec = tween(280, easing = FastOutSlowInEasing),
-        ) + fadeIn(animationSpec = tween(280)),
-        modifier = modifier,
-    ) {
-        content()
-    }
+    Box(modifier) { content() }
 }
 
 /** Кнопка-привычка: тёмная пилюля, при выполнении — подсветка акцентом, scale-pop и хаптик. */
@@ -131,10 +136,10 @@ fun HabitButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    // При нажатии «схлопывается», на отпускании пружинит обратно.
+    // При нажатии мягко «проседает» и плавно возвращается — без отскока.
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
         label = "habitScale",
     )
     val bg by animateColorAsState(

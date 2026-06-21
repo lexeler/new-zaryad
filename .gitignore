@@ -27,3 +27,15 @@
 # Логи сборки
 build*.log
 lint.log
+.env
+.env.*
+*.pem
+*.key
+*.p12
+id_rsa
+id_ed25519
+local.properties
+*.keystore
+*.jks
+credentials.json
+secrets.json
